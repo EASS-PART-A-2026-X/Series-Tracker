@@ -1,0 +1,2 @@
+## AI Documentation
+I used Gemini as a development assistant during this assignment to streamline the WSL environment setup, generate boilerplate configuration for FastAPI, and troubleshoot specific browser-redirection issues during the GitHub CLI authentication process.
