@@ -33,3 +33,25 @@ I used Gemini as a development assistant during this assignment to streamline th
 * Request: `PATCH /benefits/1` with `{"category": ""}`
 * Predicted: 422
 * Actual: 422 Unprocessable Content (Stage 3). Failed validation: `string_too_short` at `loc: ["body", "category"]`.
+
+## Setup and Run
+
+### Local Development
+To run the server locally for development:
+```bash
+cd backend
+uv run fastapi dev
+
+### Testing
+cd backend
+uv run pytest
+uv run ruff check .
+uv run ruff format .
+
+### Docker
+cd backend
+docker build -t benefits-backend .
+docker run -d --name backend -p 127.0.0.1:8000:8000 -v backend-data:/app/data benefits-backend
+
+### Configuration
+* DATABASE_URL: The SQLite database connection string.
