@@ -1,33 +1,94 @@
-"""Every HTTP call to the backend lives here."""
+"""Every HTTP call to the backend lives here. The UI never sees httpx."""
 
 import os
+from typing import Any, TypedDict
 
 import httpx
 
 BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
 TIMEOUT = httpx.Timeout(10.0, connect=2.0)
+NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.UnsupportedProtocol)
 
 
-def list_recipes() -> list[dict]:
-    r = httpx.get(f"{BACKEND_URL}/benefits", params={"limit": 100}, timeout=TIMEOUT)
-    r.raise_for_status()
-    return r.json()
+class Benefit(TypedDict):
+    """One benefit as the backend returns it."""
+
+    id: int
+    title: str
+    category: str
+    min_age: int
+    description: str
 
 
-def create_recipe(recipe: dict) -> dict:
-    r = httpx.post(f"{BACKEND_URL}/benefits", json=recipe, timeout=TIMEOUT)
-    r.raise_for_status()
-    return r.json()
+class BackendError(Exception):
+    """Something went wrong; str(error) is a message you can show to a user."""
 
 
-def update_recipe(recipe_id: int, changes: dict) -> dict:
-    r = httpx.patch(
-        f"{BACKEND_URL}/benefits/{recipe_id}", json=changes, timeout=TIMEOUT
-    )
-    r.raise_for_status()
-    return r.json()
+class BackendUnavailable(BackendError):
+    """Nothing reached the backend (refused, DNS, connect timeout): safe to retry."""
+
+
+class BackendNoAnswer(BackendError):
+    """The request was sent but no full reply came back in time: outcome unknown."""
+
+
+def _friendly(response: httpx.Response) -> str:
+    match response.status_code:
+        case 422:
+            problems = [
+                f"{err['loc'][-1]}: {err['msg']}" for err in response.json()["detail"]
+            ]
+            return "Please fix: " + "; ".join(problems)
+        case 404:
+            return "That benefit no longer exists. Reload the page."
+        case code:
+            return f"The backend failed ({code}). Check its logs."
+
+
+def _request(method: str, path: str, **kwargs) -> httpx.Response:
+    kwargs.setdefault("timeout", TIMEOUT)
+    try:
+        response = httpx.request(method, f"{BACKEND_URL}{path}", **kwargs)
+    except NOT_SENT as exc:
+        raise BackendUnavailable(
+            f"Cannot reach the backend at {BACKEND_URL}. "
+            "Start it (uv run fastapi dev in backend/) and reload the page."
+        ) from exc
+    except httpx.TransportError as exc:
+        if method == "GET":
+            raise BackendNoAnswer(
+                "The backend took too long to answer. Reload the page to try again."
+            ) from exc
+        raise BackendNoAnswer(
+            "The backend did not answer in time. Your change may have been saved. "
+            "Reload the page and check before trying again."
+        ) from exc
+    if response.is_error:
+        raise BackendError(_friendly(response))
+    return response
+
+
+def _json(response: httpx.Response) -> Any:
+    try:
+        return response.json()
+    except ValueError as exc:
+        raise BackendError(
+            f"The service at {BACKEND_URL} did not answer like the Benefits Box API. "
+            "Check BACKEND_URL."
+        ) from exc
+
+
+def list_recipes() -> list[Benefit]:
+    return _json(_request("GET", "/benefits", params={"limit": 100}))
+
+
+def create_recipe(recipe: dict) -> Benefit:
+    return _json(_request("POST", "/benefits", json=recipe))
+
+
+def update_recipe(recipe_id: int, changes: dict) -> Benefit:
+    return _json(_request("PATCH", f"/benefits/{recipe_id}", json=changes))
 
 
 def delete_recipe(recipe_id: int) -> None:
-    r = httpx.delete(f"{BACKEND_URL}/benefits/{recipe_id}", timeout=TIMEOUT)
-    r.raise_for_status()
+    _request("DELETE", f"/benefits/{recipe_id}")

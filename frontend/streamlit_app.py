@@ -1,8 +1,5 @@
-"""Frontend for Benefits App using Streamlit."""
-
 import string
 
-import httpx
 import streamlit as st
 
 import api
@@ -24,34 +21,34 @@ def notify(message: str) -> None:
     st.rerun()
 
 
-def show_error(exc: httpx.HTTPStatusError) -> None:
-    """Turn the backend's 422 details into words a user can act on."""
-    if exc.response.status_code == 422:
-        problems = [
-            f"{err['loc'][-1]}: {err['msg']}" for err in exc.response.json()["detail"]
-        ]
-        st.error("Please fix: " + "; ".join(problems))
-    else:
-        st.error(f"The backend returned {exc.response.status_code}.")
-
-
-def recipe_fields(key: str, item: dict | None = None) -> dict:
-    """Draw the input fields for benefits and return them as a request body."""
-    r = item or {}
+def benefit_fields(key: str, item: api.Benefit | None = None) -> dict:
+    """Draw the benefit inputs (inside a form) and return them as a request body."""
+    b: dict = dict(item) if item else {}
     return {
         "title": st.text_input(
-            "Title", r.get("title", ""), max_chars=200, key=f"{key}-title"
+            "Title",
+            b.get("title", ""),
+            max_chars=200,
+            required=True,
+            key=f"{key}-title",
         ),
         "category": st.text_input(
-            "Category", r.get("category", "כללי"), max_chars=50, key=f"{key}-category"
+            "Category",
+            b.get("category", ""),
+            max_chars=100,
+            key=f"{key}-category",
         ),
         "min_age": st.number_input(
-            "Min Age", 0, 120, r.get("min_age", 0), key=f"{key}-min_age"
+            "Minimum age",
+            0,
+            120,
+            b.get("min_age", 0),
+            key=f"{key}-min-age",
         ),
         "description": st.text_area(
             "Description",
-            r.get("description", ""),
-            max_chars=1000,
+            b.get("description", ""),
+            max_chars=2000,
             key=f"{key}-description",
         ),
     }
@@ -60,43 +57,50 @@ def recipe_fields(key: str, item: dict | None = None) -> dict:
 if notice := st.session_state.pop("notice", None):
     st.success(notice)
 
-items = api.list_recipes()
+try:
+    with st.spinner("Loading benefits..."):
+        recipes = api.list_recipes()
+except api.BackendError as exc:
+    st.error(str(exc))
+    st.stop()
 
 browse, add = st.tabs(["Benefits", "Add a benefit"])
 
 with browse:
-    for item in items:
-        iid = item["id"]
+    if not recipes:
+        st.info("No benefits yet. Add one in the 'Add a benefit' tab.")
+    for item in recipes:
+        bid = item["id"]
         title = plain(item["title"])
         label = f"{title} ({item['category']}, min age: {item['min_age']})"
-        with st.expander(label), st.form(f"edit-{iid}"):
-            changes = recipe_fields(f"edit-{iid}", item)
+        with st.expander(label), st.form(f"edit-{bid}"):
+            changes = benefit_fields(f"edit-{bid}", item)
             save_col, delete_col = st.columns(2)
             save = save_col.form_submit_button(
-                "Save changes", key=f"save-{iid}", width="stretch"
+                "Save changes", key=f"save-{bid}", width="stretch"
             )
             delete = delete_col.form_submit_button(
-                "Delete", key=f"delete-{iid}", width="stretch"
+                "Delete", key=f"delete-{bid}", width="stretch"
             )
             try:
                 if save:
-                    api.update_recipe(iid, changes)
+                    api.update_recipe(bid, changes)
                     notify(f"Saved {plain(changes['title'])}.")
                 if delete:
-                    api.delete_recipe(iid)
+                    api.delete_recipe(bid)
                     notify(f"Deleted {title}.")
-            except httpx.HTTPStatusError as exc:
-                show_error(exc)
+            except api.BackendError as exc:
+                st.error(str(exc))
 
 with add, st.form("add", clear_on_submit=True):
-    new_item = recipe_fields("add")
-    if st.form_submit_button("Add benefit", key="add-submit", width="stretch"):
-        if not new_item["title"].strip():
-            st.error("Title is required.")
+    new_item = benefit_fields("add")
+    submitted = st.form_submit_button("Add benefit", key="add-submit", width="stretch")
+    if submitted and not new_item["title"].strip():
+        st.warning("Give the benefit a title before saving.")
+    elif submitted:
+        try:
+            created = api.create_recipe(new_item)
+        except api.BackendError as exc:
+            st.error(str(exc))
         else:
-            try:
-                created = api.create_recipe(new_item)
-            except httpx.HTTPStatusError as exc:
-                show_error(exc)
-            else:
-                notify(f"Added {plain(created['title'])}.")
+            notify(f"Added {plain(created['title'])}.")
