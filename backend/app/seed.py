@@ -23,6 +23,7 @@ SEED: list[dict] = [
     },
 ]
 
+
 def seed_if_empty(session: Session) -> int:
     """Insert the demo rows only when the table is empty. Returns rows added."""
     if session.exec(select(Benefit).limit(1)).first() is not None:

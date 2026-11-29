@@ -7,6 +7,7 @@ import httpx
 
 BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
 TIMEOUT = httpx.Timeout(10.0, connect=2.0)
+AI_TIMEOUT = httpx.Timeout(100.0, connect=2.0)
 NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.UnsupportedProtocol)
 
 
@@ -41,6 +42,10 @@ def _friendly(response: httpx.Response) -> str:
             return "Please fix: " + "; ".join(problems)
         case 404:
             return "That benefit no longer exists. Reload the page."
+        case 503:
+            return "AI service is unavailable, try again in a minute."
+        case 502:
+            return "AI returned something unusable. Try rewording the benefit text."
         case code:
             return f"The backend failed ({code}). Check its logs."
 
@@ -92,3 +97,9 @@ def update_recipe(recipe_id: int, changes: dict) -> Benefit:
 
 def delete_recipe(recipe_id: int) -> None:
     _request("DELETE", f"/benefits/{recipe_id}")
+
+
+def create_from_text(text: str) -> Benefit:
+    return _json(
+        _request("POST", "/benefits/from-text", json={"text": text}, timeout=AI_TIMEOUT)
+    )

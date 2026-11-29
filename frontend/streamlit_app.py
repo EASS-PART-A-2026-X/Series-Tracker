@@ -64,7 +64,11 @@ except api.BackendError as exc:
     st.error(str(exc))
     st.stop()
 
-browse, add = st.tabs(["Benefits", "Add a benefit"])
+browse, add, paste = st.tabs(
+    ["Benefits", "Add a benefit", "Paste a benefit"],
+    key="benefit-tabs",
+    on_change="rerun",
+)
 
 with browse:
     if not recipes:
@@ -104,3 +108,14 @@ with add, st.form("add", clear_on_submit=True):
             st.error(str(exc))
         else:
             notify(f"Added {plain(created['title'])}.")
+
+with paste, st.form("paste"):
+    text = st.text_area("Benefit text", height=200, max_chars=5000, key="paste-text")
+    if st.form_submit_button("Extract with AI", key="paste-submit", width="stretch"):
+        try:
+            with st.spinner("Asking the AI service..."):
+                created = api.create_from_text(text)
+        except api.BackendError as exc:
+            st.error(str(exc))
+        else:
+            notify(f"Added {plain(created['title'])} from your text.")

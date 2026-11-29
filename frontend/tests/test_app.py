@@ -74,3 +74,45 @@ def test_add_sends_exact_json(backend):
     at.button(key="add-submit").click().run()
     assert json.loads(post.calls.last.request.content) == body
     assert at.success[0].value == "Added Free transit."
+
+
+PASTE = "Student transit discount for 18+."
+AI_ERRORS = {
+    503: "AI service is unavailable, try again in a minute.",
+    502: "AI returned something unusable. Try rewording the benefit text.",
+}
+
+
+def test_paste_success(backend):
+    saved = {
+        "id": 4,
+        "title": "Student Transit Pass",
+        "category": "Transport",
+        "min_age": 18,
+        "description": "Discounted public transit pass for eligible students.",
+    }
+    post = backend.post("/benefits/from-text").mock(
+        return_value=httpx.Response(201, json=saved)
+    )
+    at = start_app(backend, [])
+    at.session_state["benefit-tabs"] = "Paste a benefit"
+    at.run()
+    at.text_area(key="paste-text").input(PASTE)
+    at.button(key="paste-submit").click().run()
+    assert json.loads(post.calls.last.request.content) == {"text": PASTE}
+    assert at.success[0].value == "Added Student Transit Pass from your text."
+
+
+@pytest.mark.parametrize("status", [503, 502])
+def test_paste_shows_ai_errors(backend, status):
+    reply = httpx.Response(status, json={"detail": "fixed text from the backend"})
+    backend.post("/benefits/from-text").mock(return_value=reply)
+    at = start_app(backend, [])
+    at.session_state["benefit-tabs"] = "Paste a benefit"
+    at.run()
+    at.text_area(key="paste-text").input(PASTE)
+    at.button(key="paste-submit").click().run()
+    assert not at.exception
+    assert at.error[0].value == AI_ERRORS[status]
+    assert at.session_state["benefit-tabs"] == "Paste a benefit"
+    assert at.text_area(key="paste-text").value == PASTE

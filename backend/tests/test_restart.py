@@ -5,6 +5,7 @@ from app.main import app
 from app.models import BenefitCreate
 from app.seed import SEED, seed_if_empty
 
+
 def test_data_survives_restart(tmp_path, monkeypatch):
     url = f"sqlite:///{tmp_path / 'app.db'}"
 
@@ -17,6 +18,7 @@ def test_data_survives_restart(tmp_path, monkeypatch):
     with TestClient(app) as client:
         titles = [b["title"] for b in client.get("/benefits").json()]
     assert titles == [row["title"] for row in SEED] + ["מענק מיוחד"]  # no double seed
+
 
 def test_seed_is_idempotent(session):
     for row in SEED:  # same rules as a POST body

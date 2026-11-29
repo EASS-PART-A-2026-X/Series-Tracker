@@ -8,6 +8,7 @@ from sqlmodel.pool import StaticPool
 from app.db import get_session
 from app.main import app
 
+
 @pytest.fixture
 def session() -> Iterator[Session]:
     engine = create_engine(
@@ -17,6 +18,7 @@ def session() -> Iterator[Session]:
     with Session(engine) as session:
         yield session
     engine.dispose()
+
 
 @pytest.fixture
 def client(session: Session) -> Iterator[TestClient]:
