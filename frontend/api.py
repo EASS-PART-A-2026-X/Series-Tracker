@@ -36,10 +36,19 @@ class BackendNoAnswer(BackendError):
 def _friendly(response: httpx.Response) -> str:
     match response.status_code:
         case 422:
-            problems = [
-                f"{err['loc'][-1]}: {err['msg']}" for err in response.json()["detail"]
-            ]
-            return "Please fix: " + "; ".join(problems)
+            try:
+                detail = response.json().get("detail", "")
+            except ValueError, KeyError, AttributeError:
+                detail = response.text
+            if isinstance(detail, list):
+                problems = [
+                    f"{err['loc'][-1]}: {err['msg']}"
+                    if isinstance(err, dict) and "loc" in err and "msg" in err
+                    else str(err)
+                    for err in detail
+                ]
+                return "Please fix: " + "; ".join(problems)
+            return f"Please fix: {detail}"
         case 404:
             return "That benefit no longer exists. Reload the page."
         case 503:
@@ -103,3 +112,10 @@ def create_from_text(text: str) -> Benefit:
     return _json(
         _request("POST", "/benefits/from-text", json={"text": text}, timeout=AI_TIMEOUT)
     )
+
+
+# Domain-specific aliases
+list_benefits = list_recipes
+create_benefit = create_recipe
+update_benefit = update_recipe
+delete_benefit = delete_recipe
