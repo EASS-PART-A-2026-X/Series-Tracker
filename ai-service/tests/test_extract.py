@@ -54,7 +54,7 @@ def test_unknown_category_makes_the_model_retry(client):
 
 
 def test_default_testmodel_output_is_schema_valid():
-    with extract_agent.override(model=TestModel()):
+    with extract_agent.override(model=TestModel(custom_output_args=GOOD)):
         result = extract_agent.run_sync("anything", deps=Deps())
     assert result.output.min_age >= 0
     assert result.output.title
