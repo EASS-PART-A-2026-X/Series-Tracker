@@ -18,18 +18,24 @@ Browser ──► Frontend (Streamlit :8501) ──HTTP──► Backend (FastAP
                                                  SQLite Database
 ```
 
-## Run it
+## Setup
 
-Start all three services from a clean clone using Docker Compose (no `.env` file or API keys required—`AI_MODEL` defaults to `test`):
+- **Prerequisites:** Docker Engine + Docker Compose v2 (`docker compose version`), and optionally [`uv`](https://docs.astral.sh/uv/) (`0.13.1`+) + Python `3.14` for running local unit tests outside containers.
+- **Zero-key offline default:** A clean clone requires **no `.env` file and no API keys**. `compose.yaml` mounts `.env` with `required: false` and defaults `AI_MODEL=${AI_MODEL:-test}`, which runs Pydantic AI's deterministic `TestModel` inside `ai-service`.
+- **Optional environment file:** Copy [.env.example](.env.example) to `.env` (git-ignored; never commit `.env`) when customizing host ports (`BACKEND_PORT`, `FRONTEND_PORT`) or configuring a real AI provider.
+
+## Run
+
+Start all three services from the repository root:
 
 ```bash
 docker compose up --build
 ```
 
-Or start in the background and wait until all three services pass their healthchecks:
+Or start in the background and wait until every service passes its healthcheck:
 
 ```bash
-docker compose up --build --wait
+docker compose up --build --wait --wait-timeout 180
 ```
 
 Then open [http://localhost:8501](http://localhost:8501) in your browser.
@@ -42,49 +48,74 @@ Then open [http://localhost:8501](http://localhost:8501) in your browser.
 | `backend` | `127.0.0.1:8000` | `8000` | FastAPI REST API and `/docs` (override host port via `BACKEND_PORT`) |
 | `ai-service` | *Not published* | `8001` | Internal-only on the Compose network (`http://ai-service:8001`); unreachable from `localhost:8001` |
 
-### Stopping & Persistence
+### Stopping, Persistence & Backup
 
-Stop and remove containers and the network while **preserving** your watchlist data in the `backend-data` volume (`/app/data/app.db`):
+Persistent SQLite data is stored in the `backend-data` named volume mounted at `/app/data` (`/app/data/app.db`).
+
+- **Stop while preserving data:**
+
+  ```bash
+  docker compose down
+  ```
+
+- **Optional database backup** (while `backend` is running or stopped):
+
+  ```bash
+  docker compose cp backend:/app/data/app.db backup.db
+  ```
+
+> **Warning:** Running `docker compose down -v` deletes named volumes (`backend-data`), wiping the SQLite database. On the next `docker compose up`, the database will be recreated and re-seeded with the 3 starter series.
+
+## Test
+
+Run linting, formatting, and unit tests per service:
 
 ```bash
-docker compose down
+cd backend && uv sync --locked && uv run ruff check . && uv run ruff format --check . && uv run pytest
+cd ai-service && uv sync --locked && uv run ruff check . && uv run ruff format --check . && uv run pytest
+cd frontend && uv sync --locked && uv run ruff check . && uv run ruff format --check . && uv run pytest
 ```
 
-> **Warning:** Running `docker compose down -v` deletes named volumes (`backend-data`), wiping the SQLite database. On the next `docker compose up`, the database will be recreated and re-seeded from scratch.
+Rehearse a full clean-clone build, smoke check (`GET /health`, `GET /_stcore/health`, `POST /series/from-text`), and test suite from the repository root (requires a clean working tree):
 
-### Using a Real AI Model
+```bash
+chmod +x scripts/clean-checkout.sh
+scripts/clean-checkout.sh
+```
 
-By default, `ai-service` runs with `AI_MODEL=test` (Pydantic AI's `TestModel`: no network calls, no keys, no cost). To use a real model:
+## Failure Drills
 
-1. Copy the template to `.env` (which is git-ignored; never commit `.env`):
+Each failure class on `POST /series/from-text` → `POST /extract` is retried by **at most one layer**. `frontend/` never retries `POST /series/from-text` automatically so a lost reply after a commit cannot store a duplicate series.
+
+| Failure / Drill | How to Trigger | `ai-service` / Transport | `backend` Status | User-Facing UI Message | One Layer That Retries |
+|---|---|---|---|---|---|
+| Connection refused / DNS failure | `docker compose stop ai-service` | `httpx.ConnectError` / `ConnectTimeout` | `503` | `AI service is unavailable, try again in a minute.` | `backend` (up to 3 attempts, 0.5 s / 1 s backoff; free) |
+| Read timeout on `/extract` | Slow/stalled `ai-service` (> 30 s) | `httpx.ReadTimeout` (30 s per attempt) | `503` | `AI service is unavailable, try again in a minute.` | `backend` (up to 3 attempts, 0.5 s / 1 s backoff; paid) |
+| Busy or timed-out AI service | Model exceeds 25 s cap | HTTP `503` or `504` (`asyncio.timeout(25.0)`) | `503` | `AI service is unavailable, try again in a minute.` | `backend` (up to 3 attempts, 0.5 s / 1 s backoff; paid) |
+| Budget / usage limit exceeded | Agent exceeds `request_limit=5` / token limit | HTTP `429` (`UsageLimitExceeded`) | `503` | `AI service is unavailable, try again in a minute.` | None (fail fast after 1 attempt) |
+| Invalid / malformed model output | Model fails schema/validator after retries | HTTP `502` (`UnexpectedModelBehavior`) | `502` | `AI returned something unusable. Try rewording the series text.` | `ai-service` agent (`retries=2`), never `backend` |
+| Provider error or unreachable | Invalid key or provider down | HTTP `500` (`ModelHTTPError` / `ModelAPIError`) | `503` | `AI service is unavailable, try again in a minute.` | Provider SDK only, never `backend` |
+| Broken contract / unexpected `4xx` | Schema mismatch or `422` | Other `4xx` or invalid JSON shape on `200` | `502` | `AI returned something unusable. Try rewording the series text.` | None (fail fast after 1 attempt) |
+| Backend unreachable | `docker compose stop backend` | — | — | `Cannot reach the backend at http://backend:8000. Start it (docker compose up) and reload the page.` | None (`frontend` stops cleanly) |
+
+## Real-Model Run & AI Evaluations
+
+By default, `ai-service` runs with `AI_MODEL=test` (zero cost, offline). To switch to a real model:
+
+1. Copy `.env.example` to `.env`:
 
    ```bash
    cp .env.example .env
    ```
 
-2. Edit `.env` to set `AI_MODEL=<provider>:<model>` and the matching provider API key (for example `OPENAI_API_KEY=...` or `ANTHROPIC_API_KEY=...`), or configure a local Ollama instance (`AI_MODEL=ollama:<model>` and `OLLAMA_BASE_URL=http://host.docker.internal:11434/v1`).
+2. Edit `.env` to set:
+   - **Hosted model:** `AI_MODEL=openai:<model-id>` (or `anthropic:<model-id>`) plus the provider API key (`OPENAI_API_KEY=...` / `ANTHROPIC_API_KEY=...`).
+   - **Local Ollama model:** `AI_MODEL=ollama:<model>` and `OLLAMA_BASE_URL=http://host.docker.internal:11434/v1`.
+   - **Optional per-run cost cap:** `AI_COST_LIMIT_USD=0.05` (passed into `UsageLimits.cost_limit` when set).
 
-3. Restart the stack so `ai-service` picks up the new settings:
+3. Restart the stack: `docker compose up --build`.
 
-   ```bash
-   docker compose up --build
-   ```
-
-## Failure Handling & Retry Policy
-
-Each failure class on `POST /series/from-text` → `POST /extract` is retried by **at most one layer**. `frontend/` never retries `POST /series/from-text` automatically so a lost reply after a commit cannot store a duplicate series.
-
-| Failure | `ai-service` / Transport | `backend` Status | User-Facing UI Message | One Layer That Retries |
-|---|---|---|---|---|
-| Connection refused / DNS failure | `httpx.ConnectError` / `ConnectTimeout` | `503` | `AI service is unavailable, try again in a minute.` | `backend` (up to 3 attempts, 0.5 s / 1 s backoff; free) |
-| Read timeout on `/extract` | `httpx.ReadTimeout` (30 s per attempt) | `503` | `AI service is unavailable, try again in a minute.` | `backend` (up to 3 attempts, 0.5 s / 1 s backoff; paid) |
-| Busy or timed-out AI service | HTTP `503` or `504` (`asyncio.timeout(25.0)`) | `503` | `AI service is unavailable, try again in a minute.` | `backend` (up to 3 attempts, 0.5 s / 1 s backoff; paid) |
-| Budget / usage limit exceeded | HTTP `429` (`UsageLimitExceeded`) | `503` | `AI service is unavailable, try again in a minute.` | None (fail fast after 1 attempt) |
-| Invalid / malformed model output | HTTP `502` (`UnexpectedModelBehavior`) | `502` | `AI returned something unusable. Try rewording the series text.` | `ai-service` agent (`retries=2`), never `backend` |
-| Provider error or unreachable | HTTP `500` (`ModelHTTPError` / `ModelAPIError`) | `503` | `AI service is unavailable, try again in a minute.` | Provider SDK only, never `backend` |
-| Broken contract / unexpected `4xx` | Other `4xx` or invalid JSON shape on `200` | `502` | `AI returned something unusable. Try rewording the series text.` | None (fail fast after 1 attempt) |
-
-## AI Evaluations
+### Evaluation Dataset & Baseline Results
 
 Evaluation cases live in [ai-service/evals/cases.yaml](ai-service/evals/cases.yaml) (9 cases across `ordinary`, `missing-field`, `ambiguous`, and `injection` slices) and are scored by [ai-service/evals/run_evals.py](ai-service/evals/run_evals.py):
 
@@ -96,3 +127,34 @@ uv run python -m evals.run_evals
 | Date | `AI_MODEL` | Cases | Assertions Passed | `NotesPrecision` | Requests / Case | Notes |
 |---|---|---|---|---|---|---|
 | 2026-12-15 | unset (`regex-baseline`) | 9 | 42/45 (93.3%) | 0.667 | 1.00 | Offline deterministic regex baseline (`FunctionModel`, 94.3 est. tokens/case) |
+
+## Security Review
+
+| Asset | Entry Point | Control & Evidence (`file:line`) |
+|---|---|---|
+| API keys & secrets | Git commits, Docker build contexts, CI logs | `.env` is git-ignored (`.gitignore:1`) and excluded from every image (`backend/.dockerignore:5`, `ai-service/.dockerignore:5`, `frontend/.dockerignore:5`). CI enforces `permissions: contents: read` (`.github/workflows/ci.yml:9-10`), `persist-credentials: false` (`.github/workflows/ci.yml:27`), and `AI_MODEL: test` (`.github/workflows/ci.yml:38`) with no secrets. `ai-service` logs only status codes, model names, or usage counters—never user text (`ai-service/app/main.py:51,60,70-75`). |
+| Model spend & latency | `POST /series/from-text` / Paste UI | `UsageLimits(request_limit=5, tool_calls_limit=5, total_tokens_limit=20_000, cost_limit=...)` (`ai-service/app/agent.py:44-49`) and `asyncio.timeout(25.0)` (`ai-service/app/main.py:20,40`) cap each extraction. `ai-service` exposes only read-only tools (`ai-service/app/agent.py:86-94`). `backend` never retries HTTP `429` or `502` (`backend/app/ai_client.py:24-33,73-86`). |
+| Container & host privilege | Compromised container or host port | All images run as non-root `appuser` uid `10001` (`backend/Dockerfile:23-25`, `ai-service/Dockerfile:23-25`, `frontend/Dockerfile:23-25`). `compose.yaml` drops all Linux capabilities (`cap_drop: [ALL]`) and sets `no-new-privileges:true` on all 3 services (`compose.yaml:7-8,32-33,59-60`), binds `backend` and `frontend` only to `127.0.0.1` (`compose.yaml:31,58`), and publishes no host port for `ai-service` (`compose.yaml:4-6`). |
+| Database & UI rendering | Crafted HTTP bodies, SQL, or prompt-injected model output | `SeriesCreate`, `SeriesUpdate`, and `FromTextRequest` reject unknown fields (`extra="forbid"`) and enforce string lengths/numeric bounds (`backend/app/models.py:6-48`), and `list_series` caps `limit <= 100` (`backend/app/main.py:54`). Queries use SQLModel bound parameters (`backend/app/main.py:56`). Frontend escapes model/user text with `plain()` (`frontend/streamlit_app.py:276`) and `html.escape()` (`frontend/streamlit_app.py:304-309`). |
+
+## Troubleshooting
+
+| Symptom | Likely Cause | Fix |
+|---|---|---|
+| `uv sync --locked` fails in CI or Docker build | `pyproject.toml` was edited without updating `uv.lock` | Run `uv lock` inside that service directory and commit `uv.lock`. |
+| `port is already allocated` on `8000` or `8501` | Local dev server is still running or another app owns the port | Stop the local server, or set `BACKEND_PORT` / `FRONTEND_PORT` in `.env`. |
+| Paste returns `503` while all containers show `(healthy)` | `AI_SERVICE_URL` points to `localhost` instead of `ai-service`, or `ai-service` stopped after startup | Verify `AI_SERVICE_URL=http://ai-service:8001` in `compose.yaml` and inspect `docker compose logs ai-service`. |
+| Watchlist resets to the 3 starter series | `docker compose down -v` removed the `backend-data` volume | Use `docker compose down` (without `-v`) to preserve `/app/data/app.db`. |
+| `scripts/clean-checkout.sh` exits with `uncommitted changes` | Modified or untracked files exist in the working tree | Commit changes first so the clean clone includes them, then rerun the script. |
+
+## AI-Use Note
+
+AI coding assistance was used to migrate the codebase from Benefits Box to Series Tracker, implement Lecture 9 retries/limits/evals, and draft the Lecture 10 CI workflow, container hardening, clean-checkout script, and runbook. All behavior was verified locally via `pytest`, `ruff`, `evals.run_evals`, `docker compose config --quiet`, `zizmor`, and `uv audit`.
+
+## Open-Source Evidence
+
+| PR | Repository | Stars (dated) | License | Opened | Status / Merged | Verification / Notes |
+|---|---|---|---|---|---|---|
+| *(add PR #1)* | | | | | | |
+| *(add PR #2)* | | | | | | |
+| *(add PR #3)* | | | | | | |

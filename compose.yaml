@@ -4,6 +4,8 @@ services:
   ai-service:
     build: ./ai-service
     # No host port: reachable on the Compose network, not published at localhost:8001.
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
     env_file:
       - path: .env
         required: false
@@ -27,6 +29,8 @@ services:
     build: ./backend
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
     environment:
       DATABASE_URL: sqlite:////app/data/app.db
       AI_SERVICE_URL: http://ai-service:8001
@@ -52,6 +56,8 @@ services:
     build: ./frontend
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-8501}:8501"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
     environment:
       BACKEND_URL: http://backend:8000
     depends_on:
