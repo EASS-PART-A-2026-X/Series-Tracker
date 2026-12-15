@@ -207,10 +207,21 @@ st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
 with st.container(border=True, key="hero-banner"):
     st.title("Series Box")
     st.caption(
-        "Track your TV series progress, manage your watchlist, and extract entries with AI."
+        "Track active TV series, log your latest episode in one click, and extract airing notes with AI."
     )
 
-STATUS_OPTIONS = ["Watching", "Completed", "Plan to Watch", "On Hold", "Dropped"]
+STATUS_OPTIONS = [
+    "Watching",
+    "Waiting for New Episodes",
+    "On Hold",
+    "Plan to Watch",
+    "Completed",
+    "Dropped",
+]
+
+WAITING_STATUSES = frozenset(
+    {"waiting for new episodes", "airing/waiting", "airing / waiting", "waiting"}
+)
 
 GENRE_PALETTES = {
     "sci-fi": {"bg": "#DBEAFE", "color": "#1E40AF", "border": "#BFDBFE"},
@@ -231,6 +242,12 @@ GENRE_PALETTES = {
 
 STATUS_PALETTES = {
     "watching": {"bg": "#DBEAFE", "color": "#1D4ED8", "border": "#BFDBFE"},
+    "waiting for new episodes": {
+        "bg": "#CCFBF1",
+        "color": "#0F766E",
+        "border": "#99F6E4",
+    },
+    "airing/waiting": {"bg": "#CCFBF1", "color": "#0F766E", "border": "#99F6E4"},
     "completed": {"bg": "#D1FAE5", "color": "#065F46", "border": "#A7F3D0"},
     "plan to watch": {"bg": "#E0E7FF", "color": "#3730A3", "border": "#C7D2FE"},
     "on hold": {"bg": "#FEF3C7", "color": "#92400E", "border": "#FDE68A"},
@@ -265,6 +282,39 @@ def notify(message: str) -> None:
     """Remember a success message, then rerun so lists show fresh data."""
     st.session_state["notice"] = message
     st.rerun()
+
+
+def normalized_status(item: api.Series) -> str:
+    return (item.get("status") or "").strip().lower()
+
+
+def is_completed(item: api.Series) -> bool:
+    return normalized_status(item) == "completed"
+
+
+def series_label(item: api.Series) -> str:
+    return (
+        f"{plain(item['title'])} ({item['genre']}, "
+        f"S{item['season']}E{item['episode']} · {item['status']})"
+    )
+
+
+def render_badges(item: api.Series) -> None:
+    genre_name = item.get("genre", "") or "General"
+    genre_safe = html.escape(genre_name)
+    genre_style = badge_style(genre_name, GENRE_PALETTES)
+    status_name = item.get("status", "") or "Watching"
+    status_safe = html.escape(status_name)
+    status_style = badge_style(status_name, STATUS_PALETTES)
+    progress_safe = html.escape(f"S{item.get('season', 1)} · E{item.get('episode', 0)}")
+    st.markdown(
+        f"<div class='badge-container'>"
+        f"<span class='badge' style='background-color: {genre_style['bg']}; color: {genre_style['color']}; border: 1px solid {genre_style['border']}; font-weight: 600;'>{genre_safe}</span> "
+        f"<span class='badge badge-progress'>{progress_safe}</span> "
+        f"<span class='badge' style='background-color: {status_style['bg']}; color: {status_style['color']}; border: 1px solid {status_style['border']}; font-weight: 600;'>{status_safe}</span>"
+        f"</div>",
+        unsafe_allow_html=True,
+    )
 
 
 def series_fields(key: str, item: api.Series | None = None) -> dict:
@@ -325,7 +375,7 @@ def series_fields(key: str, item: api.Series | None = None) -> dict:
         "Notes",
         s.get("notes") or "",
         max_chars=2000,
-        placeholder="Where you stopped, streaming platform, or thoughts...",
+        placeholder="Airing schedule, streaming platform, or exact stopping point...",
         key=f"{key}-notes",
     )
     return {
@@ -336,6 +386,30 @@ def series_fields(key: str, item: api.Series | None = None) -> dict:
         "status": status,
         "notes": notes,
     }
+
+
+def render_series_form(item: api.Series) -> None:
+    sid = item["id"]
+    title = plain(item["title"])
+    with st.form(f"edit-{sid}"):
+        render_badges(item)
+        changes = series_fields(f"edit-{sid}", item)
+        save_col, delete_col = st.columns(2)
+        save = save_col.form_submit_button(
+            "Save changes", key=f"save-{sid}", width="stretch", type="primary"
+        )
+        delete = delete_col.form_submit_button(
+            "Delete", key=f"delete-{sid}", width="stretch"
+        )
+        try:
+            if save:
+                api.update_series(sid, changes)
+                notify(f"Saved {plain(changes['title'])}.")
+            if delete:
+                api.delete_series(sid)
+                notify(f"Deleted {title}.")
+        except api.BackendError as exc:
+            st.error(str(exc))
 
 
 if notice := st.session_state.pop("notice", None):
@@ -355,86 +429,82 @@ browse, add, paste = st.tabs(
 )
 
 with browse:
+    active_series = [s for s in series_list if not is_completed(s)]
+    completed_series = [s for s in series_list if is_completed(s)]
+
     if not series_list:
         st.info("No series yet. Add one in the 'Add a series' tab.")
     else:
-        total_series = len(series_list)
         watching_count = sum(
-            1
-            for s in series_list
-            if isinstance(s.get("status"), str)
-            and s["status"].strip().lower() == "watching"
+            1 for s in active_series if normalized_status(s) == "watching"
         )
-        completed_count = sum(
-            1
-            for s in series_list
-            if isinstance(s.get("status"), str)
-            and s["status"].strip().lower() == "completed"
+        waiting_count = sum(
+            1 for s in active_series if normalized_status(s) in WAITING_STATUSES
         )
+        total_active = len(active_series)
         kpi_html = (
             f"<div class='kpi-grid'>"
             f"<div class='kpi-card kpi-card-blue'>"
-            f"<div class='kpi-label'>Total Series</div>"
-            f"<div class='kpi-value'>{total_series}</div>"
-            f"</div>"
-            f"<div class='kpi-card kpi-card-teal'>"
-            f"<div class='kpi-label'>Watching</div>"
+            f"<div class='kpi-label'>Currently Watching</div>"
             f"<div class='kpi-value'>{watching_count}</div>"
             f"</div>"
+            f"<div class='kpi-card kpi-card-teal'>"
+            f"<div class='kpi-label'>Waiting for New Episodes</div>"
+            f"<div class='kpi-value'>{waiting_count}</div>"
+            f"</div>"
             f"<div class='kpi-card kpi-card-amber'>"
-            f"<div class='kpi-label'>Completed</div>"
-            f"<div class='kpi-value'>{completed_count}</div>"
+            f"<div class='kpi-label'>Total Active</div>"
+            f"<div class='kpi-value'>{total_active}</div>"
             f"</div>"
             f"</div>"
         )
         st.markdown(kpi_html, unsafe_allow_html=True)
-    for item in series_list:
+
+        if not active_series:
+            st.info(
+                "No active series right now. Check the Completed Archive below "
+                "or add one in the 'Add a series' tab."
+            )
+
+    for item in active_series:
         sid = item["id"]
-        title = plain(item["title"])
-        label = (
-            f"{title} ({item['genre']}, S{item['season']}E{item['episode']}"
-            f" · {item['status']})"
-        )
-        with st.expander(label), st.form(f"edit-{sid}"):
-            genre_name = item.get("genre", "") or "General"
-            genre_safe = html.escape(genre_name)
-            genre_style = badge_style(genre_name, GENRE_PALETTES)
-            status_name = item.get("status", "") or "Watching"
-            status_safe = html.escape(status_name)
-            status_style = badge_style(status_name, STATUS_PALETTES)
-            progress_safe = html.escape(
-                f"S{item.get('season', 1)} · E{item.get('episode', 0)}"
-            )
-            st.markdown(
-                f"<div class='badge-container'>"
-                f"<span class='badge' style='background-color: {genre_style['bg']}; color: {genre_style['color']}; border: 1px solid {genre_style['border']}; font-weight: 600;'>{genre_safe}</span> "
-                f"<span class='badge badge-progress'>{progress_safe}</span> "
-                f"<span class='badge' style='background-color: {status_style['bg']}; color: {status_style['color']}; border: 1px solid {status_style['border']}; font-weight: 600;'>{status_safe}</span>"
-                f"</div>",
-                unsafe_allow_html=True,
-            )
-            changes = series_fields(f"edit-{sid}", item)
-            save_col, delete_col = st.columns(2)
-            save = save_col.form_submit_button(
-                "Save changes", key=f"save-{sid}", width="stretch", type="primary"
-            )
-            delete = delete_col.form_submit_button(
-                "Delete", key=f"delete-{sid}", width="stretch"
-            )
-            try:
-                if save:
-                    api.update_series(sid, changes)
-                    notify(f"Saved {plain(changes['title'])}.")
-                if delete:
-                    api.delete_series(sid)
-                    notify(f"Deleted {title}.")
-            except api.BackendError as exc:
-                st.error(str(exc))
+        label = series_label(item)
+        exp_col, btn_col = st.columns([5, 1], vertical_alignment="center")
+        with exp_col, st.expander(label):
+            render_series_form(item)
+        with btn_col:
+            ep = int(item.get("episode", 0))
+            if st.button(
+                "+1 Ep",
+                key=f"inc-ep-{sid}",
+                width="stretch",
+                disabled=ep >= 5000,
+                help=f"Mark episode {ep + 1} watched",
+            ):
+                try:
+                    updated = api.update_series(sid, {"episode": min(ep + 1, 5000)})
+                except api.BackendError as exc:
+                    st.error(str(exc))
+                else:
+                    notify(
+                        f"Updated {plain(updated['title'])} to "
+                        f"S{updated['season']}E{updated['episode']}."
+                    )
+
+    if completed_series:
+        with st.expander(
+            f"Completed Archive ({len(completed_series)})", expanded=False
+        ):
+            for item in completed_series:
+                with st.container(border=True):
+                    st.markdown(f"**{series_label(item)}**")
+                    render_series_form(item)
 
 with add, st.form("add", clear_on_submit=True):
     st.markdown("##### New Series Details")
     st.caption(
-        "Enter the series details manually. It will immediately appear in the Series tab."
+        "Enter the series details manually. Active series appear in the main watchlist; "
+        "completed shows are stored in the Completed Archive."
     )
     new_item = series_fields("add")
     submitted = st.form_submit_button(
@@ -454,7 +524,8 @@ with paste:
     st.markdown("##### AI Series Extraction")
     st.caption(
         "Paste unstructured text describing a TV series or anime. "
-        "The AI agent will extract the title, genre, season, episode, and watch status automatically."
+        "The AI agent extracts the title, genre, season, episode, status, and "
+        "airing/platform/stopping-point notes automatically."
     )
     with st.container(border=True):
         st.markdown("**Supported Genres, Statuses & Example Text**")
@@ -463,10 +534,12 @@ with paste:
             "`Drama` • `Fantasy` • `Horror` • `Mystery` • `Romance` • `Sci-Fi` • `Thriller` • `Other`"
         )
         st.caption(
-            "Statuses: `Watching` • `Completed` • `Plan to Watch` • `On Hold` • `Dropped`"
+            "Statuses: `Watching` • `Waiting for New Episodes` • `On Hold` • "
+            "`Plan to Watch` • `Completed` • `Dropped`"
         )
         st.caption(
-            "Example: *Watching Severance (Sci-Fi) — stopped after season 2, episode 4.*"
+            "Example: *Watching Severance on Apple TV+ — stopped at S2E4 minute 20; "
+            "new episodes air every Friday.*"
         )
     with st.form("paste"):
         text = st.text_area(
@@ -474,7 +547,7 @@ with paste:
             height=200,
             max_chars=5000,
             key="paste-text",
-            placeholder="Paste a note, message, or watchlist snippet here...",
+            placeholder="Paste a note, airing schedule, or stopping point here...",
         )
         if st.form_submit_button(
             "Extract with AI", key="paste-submit", width="stretch", type="primary"

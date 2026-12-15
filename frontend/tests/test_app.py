@@ -99,7 +99,90 @@ def test_edit_sends_patch_and_updates_notice(backend):
     assert at.success[0].value == "Saved Severance."
 
 
-PASTE = "Watching Severance season 2 episode 4 on Apple TV+."
+def test_active_watchlist_and_completed_archive(backend):
+    items = [
+        {
+            "id": 1,
+            "title": "Severance",
+            "genre": "Sci-Fi",
+            "season": 2,
+            "episode": 4,
+            "status": "Watching",
+            "notes": "Apple TV+",
+        },
+        {
+            "id": 2,
+            "title": "Solo Leveling",
+            "genre": "Anime",
+            "season": 2,
+            "episode": 8,
+            "status": "Waiting for New Episodes",
+            "notes": "Airs Saturdays",
+        },
+        {
+            "id": 3,
+            "title": "Chernobyl",
+            "genre": "Drama",
+            "season": 1,
+            "episode": 5,
+            "status": "Completed",
+            "notes": "Miniseries",
+        },
+    ]
+    at = start_app(backend, items)
+    assert not at.exception
+    expander_labels = [e.label for e in at.expander]
+    assert any("Severance" in lbl for lbl in expander_labels)
+    assert any("Solo Leveling" in lbl for lbl in expander_labels)
+    assert "Completed Archive (1)" in expander_labels
+    assert not any("Chernobyl" in lbl for lbl in expander_labels)
+
+    button_keys = [b.key for b in at.button]
+    assert "inc-ep-1" in button_keys
+    assert "inc-ep-2" in button_keys
+    assert "inc-ep-3" not in button_keys
+
+
+def test_only_completed_shows_empty_active_notice(backend):
+    items = [
+        {
+            "id": 3,
+            "title": "Chernobyl",
+            "genre": "Drama",
+            "season": 1,
+            "episode": 5,
+            "status": "Completed",
+            "notes": "Miniseries",
+        }
+    ]
+    at = start_app(backend, items)
+    assert not at.exception
+    assert "No active series right now" in at.info[0].value
+    assert [e.label for e in at.expander] == ["Completed Archive (1)"]
+
+
+def test_quick_increment_episode_button(backend):
+    existing = {
+        "id": 1,
+        "title": "Severance",
+        "genre": "Sci-Fi",
+        "season": 2,
+        "episode": 4,
+        "status": "Watching",
+        "notes": "Stopped after episode 4.",
+    }
+    updated = {**existing, "episode": 5}
+    patch = backend.patch("/series/1").mock(
+        return_value=httpx.Response(200, json=updated)
+    )
+    at = start_app(backend, [existing])
+    at.button(key="inc-ep-1").click().run()
+    assert not at.exception
+    assert json.loads(patch.calls.last.request.content) == {"episode": 5}
+    assert at.success[0].value == "Updated Severance to S2E5."
+
+
+PASTE = "Watching Severance season 2 episode 4 on Apple TV+, airs Fridays."
 AI_ERRORS = {
     503: "AI service is unavailable, try again in a minute.",
     502: "AI returned something unusable. Try rewording the series text.",
@@ -114,7 +197,7 @@ def test_paste_success(backend):
         "season": 2,
         "episode": 4,
         "status": "Watching",
-        "notes": "Watching on Apple TV+.",
+        "notes": "Watching on Apple TV+; airs Fridays.",
     }
     post = backend.post("/series/from-text").mock(
         return_value=httpx.Response(201, json=saved)

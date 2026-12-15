@@ -12,7 +12,7 @@ GOOD = {
     "season": 2,
     "episode": 4,
     "status": "Watching",
-    "notes": "Stopped after episode 4 in season 2.",
+    "notes": "Stopped at minute 20 on Apple TV+; airs every Friday.",
 }
 
 
@@ -42,10 +42,31 @@ def test_health(client):
 def test_extract_happy_path(client):
     with extract_agent.override(model=TestModel(custom_output_args=GOOD)):
         r = client.post(
-            "/extract", json={"text": "Watching Severance season 2 episode 4."}
+            "/extract",
+            json={
+                "text": "Watching Severance S2E4 on Apple TV+, stopped at minute 20, airs every Friday."
+            },
         )
     assert r.status_code == 200
     assert r.json() == GOOD
+
+
+def test_extract_waiting_for_new_episodes(client):
+    waiting = {
+        **GOOD,
+        "status": "Waiting for New Episodes",
+        "notes": "Caught up on Crunchyroll; new episodes air Sundays.",
+    }
+    with extract_agent.override(model=scripted_model([waiting])):
+        r = client.post(
+            "/extract",
+            json={
+                "text": "Caught up on Severance on Crunchyroll, new episodes air Sundays."
+            },
+        )
+    assert r.status_code == 200
+    assert r.json()["status"] == "Waiting for New Episodes"
+    assert "Sundays" in r.json()["notes"]
 
 
 def test_request_validation_is_422(client):
@@ -82,3 +103,13 @@ def test_default_testmodel_output_is_schema_valid():
     assert result.output.title
     assert result.output.genre in ALLOWED_GENRES
     assert result.output.status in ALLOWED_STATUSES
+    assert "Waiting for New Episodes" in ALLOWED_STATUSES
+
+
+def test_instructions_mention_airing_and_stopping_notes():
+    text = " ".join(
+        getattr(item, "value", str(item)) for item in extract_agent._instructions
+    ).lower()
+    assert "notes" in text
+    assert "waiting for new episodes" in text
+    assert "stopping" in text or "minute" in text

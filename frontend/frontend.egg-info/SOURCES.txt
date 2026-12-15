@@ -1,0 +1,9 @@
+README.md
+pyproject.toml
+e2e/test_e2e.py
+frontend.egg-info/PKG-INFO
+frontend.egg-info/SOURCES.txt
+frontend.egg-info/dependency_links.txt
+frontend.egg-info/requires.txt
+frontend.egg-info/top_level.txt
+tests/test_app.py
