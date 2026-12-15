@@ -57,9 +57,7 @@ def list_series(
     return list(session.exec(query).all())
 
 
-@app.post(
-    "/series", response_model=SeriesPublic, status_code=status.HTTP_201_CREATED
-)
+@app.post("/series", response_model=SeriesPublic, status_code=status.HTTP_201_CREATED)
 def create_series(body: SeriesCreate, session: db.SessionDep) -> Series:
     return save(session, Series.model_validate(body))
 
@@ -70,9 +68,7 @@ def get_series(series_id: int, session: db.SessionDep) -> Series:
 
 
 @app.patch("/series/{series_id}", response_model=SeriesPublic)
-def update_series(
-    series_id: int, body: SeriesUpdate, session: db.SessionDep
-) -> Series:
+def update_series(series_id: int, body: SeriesUpdate, session: db.SessionDep) -> Series:
     series = get_or_404(session, series_id)
     series.sqlmodel_update(body.model_dump(exclude_unset=True, exclude_none=True))
     return save(session, series)
