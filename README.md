@@ -149,7 +149,9 @@ uv run python -m evals.run_evals
 
 ## AI-Use Note
 
-AI coding assistance was used to migrate the codebase from Benefits Box to Series Tracker, implement Lecture 9 retries/limits/evals, and draft the Lecture 10 CI workflow, container hardening, clean-checkout script, and runbook. All behavior was verified locally via `pytest`, `ruff`, `evals.run_evals`, `docker compose config --quiet`, `zizmor`, and `uv audit`.
+* **Tools & Assistants Used:** Google Antigravity (IDE agent) and Gemini (for architectural planning, troubleshooting, and documentation review).
+* **How AI Was Used:** Assisted with refactoring the codebase structure from the initial template to the Series Tracker domain, drafting Pydantic schemas, retries, and usage-limit logic, and structuring the GitHub Actions CI workflow, container hardening rules, and runbook sections.
+* **Human Review & Verification:** Every generated diff was reviewed manually prior to committing. All functionality and security boundaries were verified locally and in CI using `pytest`, `ruff check` / `ruff format`, `python -m evals.run_evals`, `docker compose up --build --wait`, `scripts/clean-checkout.sh`, `zizmor`, and `uv audit`.
 
 ## Open-Source Evidence
 
