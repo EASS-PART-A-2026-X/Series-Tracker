@@ -1,7 +1,8 @@
 import os
 from dataclasses import dataclass
+from decimal import Decimal
 
-from pydantic_ai import Agent, ModelRetry, RunContext
+from pydantic_ai import Agent, ModelRetry, RunContext, UsageLimits
 from pydantic_ai.models.test import TestModel
 
 from app.schemas import SeriesExtraction
@@ -44,6 +45,14 @@ DEFAULT_TEST_OUTPUT = {
     "status": "Watching",
     "notes": "Sample extraction from TestModel (AI_MODEL=test).",
 }
+
+_cost = os.getenv("AI_COST_LIMIT_USD")
+LIMITS = UsageLimits(
+    request_limit=5,
+    tool_calls_limit=5,
+    total_tokens_limit=20_000,
+    cost_limit=Decimal(_cost) if _cost else None,
+)
 
 
 def build_model() -> str | TestModel:

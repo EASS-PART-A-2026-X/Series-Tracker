@@ -69,3 +69,30 @@ By default, `ai-service` runs with `AI_MODEL=test` (Pydantic AI's `TestModel`: n
    ```bash
    docker compose up --build
    ```
+
+## Failure Handling & Retry Policy
+
+Each failure class on `POST /series/from-text` → `POST /extract` is retried by **at most one layer**. `frontend/` never retries `POST /series/from-text` automatically so a lost reply after a commit cannot store a duplicate series.
+
+| Failure | `ai-service` / Transport | `backend` Status | User-Facing UI Message | One Layer That Retries |
+|---|---|---|---|---|
+| Connection refused / DNS failure | `httpx.ConnectError` / `ConnectTimeout` | `503` | `AI service is unavailable, try again in a minute.` | `backend` (up to 3 attempts, 0.5 s / 1 s backoff; free) |
+| Read timeout on `/extract` | `httpx.ReadTimeout` (30 s per attempt) | `503` | `AI service is unavailable, try again in a minute.` | `backend` (up to 3 attempts, 0.5 s / 1 s backoff; paid) |
+| Busy or timed-out AI service | HTTP `503` or `504` (`asyncio.timeout(25.0)`) | `503` | `AI service is unavailable, try again in a minute.` | `backend` (up to 3 attempts, 0.5 s / 1 s backoff; paid) |
+| Budget / usage limit exceeded | HTTP `429` (`UsageLimitExceeded`) | `503` | `AI service is unavailable, try again in a minute.` | None (fail fast after 1 attempt) |
+| Invalid / malformed model output | HTTP `502` (`UnexpectedModelBehavior`) | `502` | `AI returned something unusable. Try rewording the series text.` | `ai-service` agent (`retries=2`), never `backend` |
+| Provider error or unreachable | HTTP `500` (`ModelHTTPError` / `ModelAPIError`) | `503` | `AI service is unavailable, try again in a minute.` | Provider SDK only, never `backend` |
+| Broken contract / unexpected `4xx` | Other `4xx` or invalid JSON shape on `200` | `502` | `AI returned something unusable. Try rewording the series text.` | None (fail fast after 1 attempt) |
+
+## AI Evaluations
+
+Evaluation cases live in [ai-service/evals/cases.yaml](ai-service/evals/cases.yaml) (9 cases across `ordinary`, `missing-field`, `ambiguous`, and `injection` slices) and are scored by [ai-service/evals/run_evals.py](ai-service/evals/run_evals.py):
+
+```bash
+cd ai-service
+uv run python -m evals.run_evals
+```
+
+| Date | `AI_MODEL` | Cases | Assertions Passed | `NotesPrecision` | Requests / Case | Notes |
+|---|---|---|---|---|---|---|
+| 2026-12-15 | unset (`regex-baseline`) | 9 | 42/45 (93.3%) | 0.667 | 1.00 | Offline deterministic regex baseline (`FunctionModel`, 94.3 est. tokens/case) |

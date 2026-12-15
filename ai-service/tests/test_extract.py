@@ -1,9 +1,19 @@
+import asyncio
 import json
+import logging
 
-from pydantic_ai import ModelMessage, ModelResponse, ToolCallPart
+from pydantic_ai import (
+    ModelAPIError,
+    ModelHTTPError,
+    ModelMessage,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+)
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.test import TestModel
 
+from app import main
 from app.agent import ALLOWED_GENRES, ALLOWED_STATUSES, Deps, extract_agent
 
 GOOD = {
@@ -126,3 +136,82 @@ def test_instructions_mention_airing_and_stopping_notes():
     assert "notes" in text
     assert "waiting for new episodes" in text
     assert "stopping" in text or "minute" in text
+
+
+def test_usage_limit_is_429(client):
+    def loops_forever(messages, info):
+        return ModelResponse(parts=[ToolCallPart("allowed_genres", {})])
+
+    with extract_agent.override(model=FunctionModel(loops_forever)):
+        r = client.post("/extract", json={"text": "Severance"})
+    assert r.status_code == 429
+    assert r.json() == {"detail": "AI budget exceeded"}
+
+
+def test_malformed_output_is_502_after_retries(client):
+    junk = {"title": "", "genre": "", "season": -1, "episode": -5}
+    with extract_agent.override(model=scripted_model([junk] * 5)):
+        r = client.post("/extract", json={"text": "Severance"})
+    assert r.status_code == 502
+    assert r.json() == {"detail": "AI returned invalid output"}
+
+
+def test_plain_text_instead_of_structured_output_is_502(client):
+    def chatty(messages, info):
+        return ModelResponse(parts=[TextPart("Sure! Here is a great series...")])
+
+    with extract_agent.override(model=FunctionModel(chatty)):
+        r = client.post("/extract", json={"text": "Severance"})
+    assert r.status_code == 502
+    assert r.json() == {"detail": "AI returned invalid output"}
+
+
+def test_slow_model_is_504(client, monkeypatch):
+    async def slow(messages, info):
+        await asyncio.sleep(1)
+        return ModelResponse(parts=[TextPart("too late")])
+
+    monkeypatch.setattr(main, "MODEL_TIMEOUT_SECONDS", 0.05)
+    with extract_agent.override(model=FunctionModel(slow)):
+        r = client.post("/extract", json={"text": "Severance"})
+    assert r.status_code == 504
+    assert r.json() == {"detail": "AI model timed out"}
+
+
+def test_provider_failure_is_500_not_retried(client):
+    def rate_limited(messages, info):
+        raise ModelHTTPError(status_code=429, model_name="test")
+
+    with extract_agent.override(model=FunctionModel(rate_limited)):
+        r = client.post("/extract", json={"text": "Severance"})
+    assert r.status_code == 500
+    assert r.json() == {"detail": "AI provider failed"}
+
+
+def test_provider_auth_error_is_500_misconfigured(client):
+    def bad_key(messages, info):
+        raise ModelHTTPError(status_code=401, model_name="test")
+
+    with extract_agent.override(model=FunctionModel(bad_key)):
+        r = client.post("/extract", json={"text": "Severance"})
+    assert r.status_code == 500
+    assert r.json() == {"detail": "AI model misconfigured"}
+
+
+def test_provider_unreachable_is_500(client):
+    def unreachable(messages, info):
+        raise ModelAPIError(model_name="test", message="connection error")
+
+    with extract_agent.override(model=FunctionModel(unreachable)):
+        r = client.post("/extract", json={"text": "Severance"})
+    assert r.status_code == 500
+    assert r.json() == {"detail": "AI provider failed"}
+
+
+def test_usage_is_logged_without_the_text(client, caplog):
+    caplog.set_level(logging.INFO, logger="ai-service")
+    with extract_agent.override(model=TestModel(custom_output_args=GOOD)):
+        r = client.post("/extract", json={"text": "my secret private watchlist note"})
+    assert r.status_code == 200
+    assert "requests=" in caplog.text
+    assert "secret private" not in caplog.text
