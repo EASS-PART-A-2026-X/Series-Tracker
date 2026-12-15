@@ -5,7 +5,7 @@ import streamlit as st
 
 import api
 
-st.set_page_config(page_title="Benefits Box", page_icon="🎁", layout="centered")
+st.set_page_config(page_title="Series Box", page_icon="📺", layout="centered")
 
 CUSTOM_CSS = """
 <style>
@@ -166,7 +166,7 @@ input, textarea, .stExpander summary, [data-testid="stExpander"] summary {
     box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04) !important;
 }
 
-/* Category & Age badges */
+/* Genre, Progress & Status badges */
 .badge-container {
     display: flex;
     flex-wrap: wrap;
@@ -181,7 +181,7 @@ input, textarea, .stExpander summary, [data-testid="stExpander"] summary {
     border-radius: 9999px;
     line-height: 1.4;
 }
-.badge-age {
+.badge-progress {
     background-color: #F1F5F9;
     color: #475569;
     border: 1px solid #E2E8F0;
@@ -205,26 +205,36 @@ div[data-testid="stForm"] div[data-testid="stHorizontalBlock"] > div[data-testid
 st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
 
 with st.container(border=True, key="hero-banner"):
-    st.title("Benefits Box")
+    st.title("Series Box")
     st.caption(
-        "Manage, discover, and automatically extract citizen benefits with AI assistance."
+        "Track your TV series progress, manage your watchlist, and extract entries with AI."
     )
 
-CATEGORY_PALETTES = {
-    "transport": {"bg": "#DBEAFE", "color": "#1E40AF", "border": "#BFDBFE"},
-    "תחבורה": {"bg": "#DBEAFE", "color": "#1E40AF", "border": "#BFDBFE"},
-    "housing": {"bg": "#EDE9FE", "color": "#5B21B6", "border": "#DDD6FE"},
-    "דיור": {"bg": "#EDE9FE", "color": "#5B21B6", "border": "#DDD6FE"},
-    "health": {"bg": "#D1FAE5", "color": "#065F46", "border": "#A7F3D0"},
-    "בריאות": {"bg": "#D1FAE5", "color": "#065F46", "border": "#A7F3D0"},
-    "education": {"bg": "#FEF3C7", "color": "#92400E", "border": "#FDE68A"},
-    "חינוך": {"bg": "#FEF3C7", "color": "#92400E", "border": "#FDE68A"},
-    "finance": {"bg": "#CCFBF1", "color": "#115E59", "border": "#99F6E4"},
-    "פיננסים": {"bg": "#CCFBF1", "color": "#115E59", "border": "#99F6E4"},
-    "family": {"bg": "#FFE4E6", "color": "#9F1239", "border": "#FECDD3"},
-    "משפחה": {"bg": "#FFE4E6", "color": "#9F1239", "border": "#FECDD3"},
-    "culture": {"bg": "#FFEDD5", "color": "#9A3412", "border": "#FED7AA"},
-    "תרבות": {"bg": "#FFEDD5", "color": "#9A3412", "border": "#FED7AA"},
+STATUS_OPTIONS = ["Watching", "Completed", "Plan to Watch", "On Hold", "Dropped"]
+
+GENRE_PALETTES = {
+    "sci-fi": {"bg": "#DBEAFE", "color": "#1E40AF", "border": "#BFDBFE"},
+    "מדע בדיוני": {"bg": "#DBEAFE", "color": "#1E40AF", "border": "#BFDBFE"},
+    "drama": {"bg": "#EDE9FE", "color": "#5B21B6", "border": "#DDD6FE"},
+    "דרמה": {"bg": "#EDE9FE", "color": "#5B21B6", "border": "#DDD6FE"},
+    "anime": {"bg": "#FFE4E6", "color": "#9F1239", "border": "#FECDD3"},
+    "אנימה": {"bg": "#FFE4E6", "color": "#9F1239", "border": "#FECDD3"},
+    "comedy": {"bg": "#FEF3C7", "color": "#92400E", "border": "#FDE68A"},
+    "קומדיה": {"bg": "#FEF3C7", "color": "#92400E", "border": "#FDE68A"},
+    "thriller": {"bg": "#FFEDD5", "color": "#9A3412", "border": "#FED7AA"},
+    "מתח": {"bg": "#FFEDD5", "color": "#9A3412", "border": "#FED7AA"},
+    "documentary": {"bg": "#D1FAE5", "color": "#065F46", "border": "#A7F3D0"},
+    "דוקומנטרי": {"bg": "#D1FAE5", "color": "#065F46", "border": "#A7F3D0"},
+    "crime": {"bg": "#CCFBF1", "color": "#115E59", "border": "#99F6E4"},
+    "פשע": {"bg": "#CCFBF1", "color": "#115E59", "border": "#99F6E4"},
+}
+
+STATUS_PALETTES = {
+    "watching": {"bg": "#DBEAFE", "color": "#1D4ED8", "border": "#BFDBFE"},
+    "completed": {"bg": "#D1FAE5", "color": "#065F46", "border": "#A7F3D0"},
+    "plan to watch": {"bg": "#E0E7FF", "color": "#3730A3", "border": "#C7D2FE"},
+    "on hold": {"bg": "#FEF3C7", "color": "#92400E", "border": "#FDE68A"},
+    "dropped": {"bg": "#FEE2E2", "color": "#991B1B", "border": "#FECACA"},
 }
 
 FALLBACK_PALETTES = [
@@ -235,10 +245,10 @@ FALLBACK_PALETTES = [
 ]
 
 
-def category_badge_style(category: str) -> dict[str, str]:
-    normalized = category.strip().lower()
-    if normalized in CATEGORY_PALETTES:
-        return CATEGORY_PALETTES[normalized]
+def badge_style(value: str, palettes: dict[str, dict[str, str]]) -> dict[str, str]:
+    normalized = value.strip().lower()
+    if normalized in palettes:
+        return palettes[normalized]
     idx = sum(ord(c) for c in normalized) % len(FALLBACK_PALETTES)
     return FALLBACK_PALETTES[idx]
 
@@ -257,48 +267,74 @@ def notify(message: str) -> None:
     st.rerun()
 
 
-def benefit_fields(key: str, item: api.Benefit | None = None) -> dict:
-    """Draw the benefit inputs (inside a form) and return them as a request body."""
-    b: dict = dict(item) if item else {}
+def series_fields(key: str, item: api.Series | None = None) -> dict:
+    """Draw the series inputs (inside a form) and return them as a request body."""
+    s: dict = dict(item) if item else {}
     title = st.text_input(
         "Title",
-        b.get("title", ""),
+        s.get("title", ""),
         max_chars=200,
         required=True,
-        placeholder="e.g. Student Transit Pass",
+        placeholder="e.g. Severance",
         key=f"{key}-title",
     )
-    col1, col2 = st.columns(2)
-    with col1:
-        category = st.text_input(
-            "Category",
-            b.get("category", ""),
+    col_genre, col_status = st.columns(2)
+    with col_genre:
+        genre = st.text_input(
+            "Genre",
+            s.get("genre", ""),
             max_chars=100,
-            placeholder="e.g. Transport, Health, Housing",
-            key=f"{key}-category",
+            placeholder="e.g. Sci-Fi, Drama, Anime",
+            key=f"{key}-genre",
         )
-    with col2:
-        min_age = st.number_input(
-            "Minimum age",
-            0,
-            120,
-            b.get("min_age", 0),
+    with col_status:
+        current_status = s.get("status") or "Watching"
+        options = (
+            STATUS_OPTIONS
+            if current_status in STATUS_OPTIONS
+            else [*STATUS_OPTIONS, current_status]
+        )
+        status = st.selectbox(
+            "Status",
+            options,
+            index=options.index(current_status),
+            key=f"{key}-status",
+        )
+
+    col_season, col_episode = st.columns(2)
+    with col_season:
+        season = st.number_input(
+            "Season",
+            min_value=0,
+            max_value=500,
+            value=s.get("season", 1),
             step=1,
-            help="Minimum eligible age in years (0 for all ages)",
-            key=f"{key}-min-age",
+            key=f"{key}-season",
         )
-    description = st.text_area(
-        "Description",
-        b.get("description", ""),
+    with col_episode:
+        episode = st.number_input(
+            "Episode",
+            min_value=0,
+            max_value=5000,
+            value=s.get("episode", 0),
+            step=1,
+            key=f"{key}-episode",
+        )
+
+    notes = st.text_area(
+        "Notes",
+        s.get("notes") or "",
         max_chars=2000,
-        placeholder="Describe eligibility conditions, discounts, or application rules...",
-        key=f"{key}-description",
+        placeholder="Where you stopped, streaming platform, or thoughts...",
+        key=f"{key}-notes",
     )
     return {
         "title": title,
-        "category": category,
-        "min_age": min_age,
-        "description": description,
+        "genre": genre,
+        "season": season,
+        "episode": episode,
+        "status": status,
+        "notes": notes,
     }
 
 
@@ -306,129 +342,139 @@ if notice := st.session_state.pop("notice", None):
     st.success(notice)
 
 try:
-    with st.spinner("Loading benefits..."):
-        recipes = api.list_recipes()
+    with st.spinner("Loading series..."):
+        series_list = api.list_series()
 except api.BackendError as exc:
     st.error(str(exc))
     st.stop()
 
 browse, add, paste = st.tabs(
-    ["Benefits", "Add a benefit", "Paste a benefit"],
-    key="benefit-tabs",
+    ["Series", "Add a series", "Paste a series"],
+    key="series-tabs",
     on_change="rerun",
 )
 
 with browse:
-    if not recipes:
-        st.info("No benefits yet. Add one in the 'Add a benefit' tab.")
+    if not series_list:
+        st.info("No series yet. Add one in the 'Add a series' tab.")
     else:
-        total_benefits = len(recipes)
-        distinct_categories = len(
-            {
-                r["category"].strip()
-                for r in recipes
-                if isinstance(r.get("category"), str) and r["category"].strip()
-            }
+        total_series = len(series_list)
+        watching_count = sum(
+            1
+            for s in series_list
+            if isinstance(s.get("status"), str)
+            and s["status"].strip().lower() == "watching"
         )
-        min_ages = [
-            r["min_age"] for r in recipes if isinstance(r.get("min_age"), (int, float))
-        ]
-        lowest_age = f"{int(min(min_ages))}+" if min_ages else "0+"
+        completed_count = sum(
+            1
+            for s in series_list
+            if isinstance(s.get("status"), str)
+            and s["status"].strip().lower() == "completed"
+        )
         kpi_html = (
             f"<div class='kpi-grid'>"
             f"<div class='kpi-card kpi-card-blue'>"
-            f"<div class='kpi-label'>Total Benefits</div>"
-            f"<div class='kpi-value'>{total_benefits}</div>"
+            f"<div class='kpi-label'>Total Series</div>"
+            f"<div class='kpi-value'>{total_series}</div>"
             f"</div>"
             f"<div class='kpi-card kpi-card-teal'>"
-            f"<div class='kpi-label'>Categories</div>"
-            f"<div class='kpi-value'>{distinct_categories}</div>"
+            f"<div class='kpi-label'>Watching</div>"
+            f"<div class='kpi-value'>{watching_count}</div>"
             f"</div>"
             f"<div class='kpi-card kpi-card-amber'>"
-            f"<div class='kpi-label'>Lowest Min Age</div>"
-            f"<div class='kpi-value'>{lowest_age}</div>"
+            f"<div class='kpi-label'>Completed</div>"
+            f"<div class='kpi-value'>{completed_count}</div>"
             f"</div>"
             f"</div>"
         )
         st.markdown(kpi_html, unsafe_allow_html=True)
-    for item in recipes:
-        bid = item["id"]
+    for item in series_list:
+        sid = item["id"]
         title = plain(item["title"])
-        label = f"{title} ({item['category']}, min age: {item['min_age']})"
-        with st.expander(label), st.form(f"edit-{bid}"):
-            cat_name = item.get("category", "") or "General"
-            cat_safe = html.escape(cat_name)
-            cat_style = category_badge_style(cat_name)
-            age_val = item.get("min_age", 0)
-            age_safe = (
-                f"Age {html.escape(str(age_val))}+" if age_val > 0 else "All ages"
+        label = (
+            f"{title} ({item['genre']}, S{item['season']}E{item['episode']}"
+            f" · {item['status']})"
+        )
+        with st.expander(label), st.form(f"edit-{sid}"):
+            genre_name = item.get("genre", "") or "General"
+            genre_safe = html.escape(genre_name)
+            genre_style = badge_style(genre_name, GENRE_PALETTES)
+            status_name = item.get("status", "") or "Watching"
+            status_safe = html.escape(status_name)
+            status_style = badge_style(status_name, STATUS_PALETTES)
+            progress_safe = html.escape(
+                f"S{item.get('season', 1)} · E{item.get('episode', 0)}"
             )
             st.markdown(
                 f"<div class='badge-container'>"
-                f"<span class='badge' style='background-color: {cat_style['bg']}; color: {cat_style['color']}; border: 1px solid {cat_style['border']}; font-weight: 600;'>{cat_safe}</span> "
-                f"<span class='badge badge-age'>{age_safe}</span>"
+                f"<span class='badge' style='background-color: {genre_style['bg']}; color: {genre_style['color']}; border: 1px solid {genre_style['border']}; font-weight: 600;'>{genre_safe}</span> "
+                f"<span class='badge badge-progress'>{progress_safe}</span> "
+                f"<span class='badge' style='background-color: {status_style['bg']}; color: {status_style['color']}; border: 1px solid {status_style['border']}; font-weight: 600;'>{status_safe}</span>"
                 f"</div>",
                 unsafe_allow_html=True,
             )
-            changes = benefit_fields(f"edit-{bid}", item)
+            changes = series_fields(f"edit-{sid}", item)
             save_col, delete_col = st.columns(2)
             save = save_col.form_submit_button(
-                "Save changes", key=f"save-{bid}", width="stretch", type="primary"
+                "Save changes", key=f"save-{sid}", width="stretch", type="primary"
             )
             delete = delete_col.form_submit_button(
-                "Delete", key=f"delete-{bid}", width="stretch"
+                "Delete", key=f"delete-{sid}", width="stretch"
             )
             try:
                 if save:
-                    api.update_recipe(bid, changes)
+                    api.update_series(sid, changes)
                     notify(f"Saved {plain(changes['title'])}.")
                 if delete:
-                    api.delete_recipe(bid)
+                    api.delete_series(sid)
                     notify(f"Deleted {title}.")
             except api.BackendError as exc:
                 st.error(str(exc))
 
 with add, st.form("add", clear_on_submit=True):
-    st.markdown("##### New Benefit Details")
+    st.markdown("##### New Series Details")
     st.caption(
-        "Enter the benefit criteria manually. It will immediately appear in the Benefits tab."
+        "Enter the series details manually. It will immediately appear in the Series tab."
     )
-    new_item = benefit_fields("add")
+    new_item = series_fields("add")
     submitted = st.form_submit_button(
-        "Add benefit", key="add-submit", width="stretch", type="primary"
+        "Add series", key="add-submit", width="stretch", type="primary"
     )
     if submitted and not new_item["title"].strip():
-        st.warning("Give the benefit a title before saving.")
+        st.warning("Give the series a title before saving.")
     elif submitted:
         try:
-            created = api.create_recipe(new_item)
+            created = api.create_series(new_item)
         except api.BackendError as exc:
             st.error(str(exc))
         else:
             notify(f"Added {plain(created['title'])}.")
 
 with paste:
-    st.markdown("##### AI Benefit Extraction")
+    st.markdown("##### AI Series Extraction")
     st.caption(
-        "Paste unstructured text describing a benefit, regulation, or announcement. "
-        "The AI agent will extract and classify the benefit automatically."
+        "Paste unstructured text describing a TV series or anime. "
+        "The AI agent will extract the title, genre, season, episode, and watch status automatically."
     )
     with st.container(border=True):
-        st.markdown("**Supported Categories & Example Text**")
+        st.markdown("**Supported Genres, Statuses & Example Text**")
         st.caption(
-            "Allowed categories: `Transport` • `Education` • `Health` • `Housing` • `Culture` • `Finance`"
+            "Genres: `Action` • `Animation` • `Anime` • `Comedy` • `Crime` • `Documentary` • "
+            "`Drama` • `Fantasy` • `Horror` • `Mystery` • `Romance` • `Sci-Fi` • `Thriller` • `Other`"
         )
         st.caption(
-            "Example: *Students aged 18 and older are entitled to a 50% discount on "
-            "public transportation passes throughout the city.*"
+            "Statuses: `Watching` • `Completed` • `Plan to Watch` • `On Hold` • `Dropped`"
+        )
+        st.caption(
+            "Example: *Watching Severance (Sci-Fi) — stopped after season 2, episode 4.*"
         )
     with st.form("paste"):
         text = st.text_area(
-            "Benefit text",
+            "Series text",
             height=200,
             max_chars=5000,
             key="paste-text",
-            placeholder="Paste regulation, news release, or policy text here...",
+            placeholder="Paste a note, message, or watchlist snippet here...",
         )
         if st.form_submit_button(
             "Extract with AI", key="paste-submit", width="stretch", type="primary"

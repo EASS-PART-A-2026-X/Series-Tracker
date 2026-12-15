@@ -7,18 +7,16 @@ class ExtractRequest(BaseModel):
     text: str = Field(min_length=1, max_length=5000)
 
 
-class BenefitExtraction(BaseModel):
-    """One benefit or eligibility item extracted from the user's text."""
+class SeriesExtraction(BaseModel):
+    """One series item extracted from the user's text."""
 
-    title: str = Field(min_length=1, max_length=200, description="Short benefit name")
-    category: str = Field(
-        min_length=1, max_length=100, description="Allowed benefit category"
+    title: str = Field(min_length=1, max_length=200, description="Series title")
+    genre: str = Field(min_length=1, max_length=100, description="Series genre")
+    season: int = Field(default=1, ge=0, le=500, description="Season number")
+    episode: int = Field(default=0, ge=0, le=5000, description="Episode number")
+    status: str = Field(
+        default="Watching", min_length=1, max_length=50, description="Watch status"
     )
-    min_age: int = Field(
-        default=0, ge=0, le=120, description="Minimum eligible age in years; default 0"
-    )
-    description: str = Field(
-        default="",
-        max_length=2000,
-        description="Concise summary of the benefit and eligibility rules",
+    notes: str | None = Field(
+        default=None, max_length=2000, description="Additional notes"
     )

@@ -4,13 +4,15 @@ from pydantic_ai import ModelMessage, ModelResponse, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.test import TestModel
 
-from app.agent import Deps, extract_agent, months_to_years
+from app.agent import ALLOWED_GENRES, ALLOWED_STATUSES, Deps, extract_agent
 
 GOOD = {
-    "title": "Student Transit Pass",
-    "category": "Transport",
-    "min_age": 18,
-    "description": "Discounted public transit pass for eligible students.",
+    "title": "Severance",
+    "genre": "Sci-Fi",
+    "season": 2,
+    "episode": 4,
+    "status": "Watching",
+    "notes": "Stopped after episode 4 in season 2.",
 }
 
 
@@ -19,7 +21,12 @@ def scripted_model(outputs: list[dict]) -> FunctionModel:
 
     def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         if len(messages) == 1:
-            return ModelResponse(parts=[ToolCallPart("allowed_categories", {})])
+            return ModelResponse(
+                parts=[
+                    ToolCallPart("allowed_genres", {}),
+                    ToolCallPart("allowed_statuses", {}),
+                ]
+            )
         output_tool = info.output_tools[0].name
         return ModelResponse(
             parts=[ToolCallPart(output_tool, json.dumps(next(replies)))]
@@ -34,31 +41,44 @@ def test_health(client):
 
 def test_extract_happy_path(client):
     with extract_agent.override(model=TestModel(custom_output_args=GOOD)):
-        r = client.post("/extract", json={"text": "Student transit discount"})
+        r = client.post(
+            "/extract", json={"text": "Watching Severance season 2 episode 4."}
+        )
     assert r.status_code == 200
     assert r.json() == GOOD
 
 
 def test_request_validation_is_422(client):
-    bodies = ({"text": ""}, {"text": "   "}, {"text": "x" * 5001}, {"txt": "benefit"})
+    bodies = ({"text": ""}, {"text": "   "}, {"text": "x" * 5001}, {"txt": "series"})
     for body in bodies:
         assert client.post("/extract", json=body).status_code == 422, body
 
 
-def test_unknown_category_makes_the_model_retry(client):
-    invalid = {**GOOD, "category": "InvalidCategory"}
+def test_unknown_genre_makes_the_model_retry(client):
+    invalid = {**GOOD, "genre": "UnknownGenre"}
     with extract_agent.override(model=scripted_model([invalid, GOOD])):
-        r = client.post("/extract", json={"text": "Student transit discount"})
+        r = client.post(
+            "/extract", json={"text": "Watching Severance season 2 episode 4."}
+        )
     assert r.status_code == 200
-    assert r.json()["category"] == "Transport"
+    assert r.json()["genre"] == "Sci-Fi"
+
+
+def test_unknown_status_makes_the_model_retry(client):
+    invalid = {**GOOD, "status": "Bingeing"}
+    with extract_agent.override(model=scripted_model([invalid, GOOD])):
+        r = client.post(
+            "/extract", json={"text": "Watching Severance season 2 episode 4."}
+        )
+    assert r.status_code == 200
+    assert r.json()["status"] == "Watching"
 
 
 def test_default_testmodel_output_is_schema_valid():
     with extract_agent.override(model=TestModel(custom_output_args=GOOD)):
         result = extract_agent.run_sync("anything", deps=Deps())
-    assert result.output.min_age >= 0
+    assert result.output.season >= 0
+    assert result.output.episode >= 0
     assert result.output.title
-
-
-def test_tools_are_plain_functions():
-    assert months_to_years(24) == 2
+    assert result.output.genre in ALLOWED_GENRES
+    assert result.output.status in ALLOWED_STATUSES
