@@ -68,7 +68,7 @@ def _request(method: str, path: str, **kwargs) -> httpx.Response:
     except NOT_SENT as exc:
         raise BackendUnavailable(
             f"Cannot reach the backend at {BACKEND_URL}. "
-            "Start it (uv run fastapi dev in backend/) and reload the page."
+            "Start it (docker compose up) and reload the page."
         ) from exc
     except httpx.TransportError as exc:
         if method == "GET":

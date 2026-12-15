@@ -95,9 +95,22 @@ def test_unknown_status_makes_the_model_retry(client):
     assert r.json()["status"] == "Watching"
 
 
+def test_default_runtime_testmodel_succeeds_without_override(client):
+    r = client.post(
+        "/extract",
+        json={"text": "Watching Dark season 1 episode 3 on Netflix, airs Fridays."},
+    )
+    assert r.status_code == 200
+    data = r.json()
+    assert data["title"]
+    assert data["genre"] in ALLOWED_GENRES
+    assert data["status"] in ALLOWED_STATUSES
+    assert data["season"] >= 0
+    assert data["episode"] >= 0
+
+
 def test_default_testmodel_output_is_schema_valid():
-    with extract_agent.override(model=TestModel(custom_output_args=GOOD)):
-        result = extract_agent.run_sync("anything", deps=Deps())
+    result = extract_agent.run_sync("anything", deps=Deps())
     assert result.output.season >= 0
     assert result.output.episode >= 0
     assert result.output.title

@@ -33,6 +33,7 @@ def test_backend_down_shows_next_step_not_traceback(backend):
     at = AppTest.from_file(APP, default_timeout=30).run()
     assert not at.exception
     assert "Cannot reach the backend" in at.error[0].value
+    assert "docker compose up" in at.error[0].value
     assert "reload the page" in at.error[0].value
     assert len(at.tabs) == 0
 

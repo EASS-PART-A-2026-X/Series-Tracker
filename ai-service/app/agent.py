@@ -2,6 +2,7 @@ import os
 from dataclasses import dataclass
 
 from pydantic_ai import Agent, ModelRetry, RunContext
+from pydantic_ai.models.test import TestModel
 
 from app.schemas import SeriesExtraction
 
@@ -35,6 +36,22 @@ ALLOWED_STATUSES = frozenset(
     }
 )
 
+DEFAULT_TEST_OUTPUT = {
+    "title": "Andor",
+    "genre": "Sci-Fi",
+    "season": 1,
+    "episode": 1,
+    "status": "Watching",
+    "notes": "Sample extraction from TestModel (AI_MODEL=test).",
+}
+
+
+def build_model() -> str | TestModel:
+    model_name = (os.getenv("AI_MODEL") or "test").strip()
+    if model_name == "test":
+        return TestModel(custom_output_args=DEFAULT_TEST_OUTPUT)
+    return model_name
+
 
 @dataclass
 class Deps:
@@ -45,7 +62,7 @@ class Deps:
 
 
 extract_agent = Agent(
-    os.getenv("AI_MODEL", "test"),
+    build_model(),
     output_type=SeriesExtraction,
     deps_type=Deps,
     instructions=(
