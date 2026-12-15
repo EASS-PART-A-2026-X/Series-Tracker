@@ -5,7 +5,7 @@ import streamlit as st
 
 import api
 
-st.set_page_config(page_title="Series Box", page_icon="📺", layout="centered")
+st.set_page_config(page_title="Series Tracker", page_icon="📺", layout="centered")
 
 CUSTOM_CSS = """
 <style>
@@ -205,7 +205,7 @@ div[data-testid="stForm"] div[data-testid="stHorizontalBlock"] > div[data-testid
 st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
 
 with st.container(border=True, key="hero-banner"):
-    st.title("Series Box")
+    st.title("Series Tracker")
     st.caption(
         "Track active TV series, log your latest episode in one click, and extract airing notes with AI."
     )

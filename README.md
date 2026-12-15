@@ -1,6 +1,6 @@
-# Series Box — TV Series Watch Tracker
+# Series Tracker — TV Series Watch Tracker
 
-**Series Box** is a full-stack web application for tracking TV series and anime watch progress. Instead of keeping scattered notes about which season or episode you stopped on, the system centralizes your watchlist with structured metadata—title, genre, season, episode, watch status, and personal notes—and supports AI-assisted entry extraction from free text.
+**Series Tracker** is a full-stack web application for tracking TV series and anime watch progress. Instead of keeping scattered notes about which season or episode you stopped on, the system centralizes your watchlist with structured metadata—title, genre, season, episode, watch status, and personal notes—and supports AI-assisted entry extraction from free text.
 
 ## Vision & Domain Model
 

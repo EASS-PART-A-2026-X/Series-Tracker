@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI
 from app.agent import Deps, extract_agent
 from app.schemas import ExtractRequest, SeriesExtraction
 
-app = FastAPI(title="Series Box AI service")
+app = FastAPI(title="Series Tracker AI service")
 
 
 def get_deps() -> Deps:

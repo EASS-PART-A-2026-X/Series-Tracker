@@ -89,7 +89,7 @@ def _json(response: httpx.Response) -> Any:
         return response.json()
     except ValueError as exc:
         raise BackendError(
-            f"The service at {BACKEND_URL} did not answer like the Series Box API. "
+            f"The service at {BACKEND_URL} did not answer like the Series Tracker API. "
             "Check BACKEND_URL."
         ) from exc
 

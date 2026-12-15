@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Series Box AI service",
+    "title": "Series Tracker AI service",
     "version": "0.1.0"
   },
   "paths": {
