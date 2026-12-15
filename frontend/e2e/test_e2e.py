@@ -10,7 +10,7 @@ from playwright.sync_api import Page, expect
 def test_add_increment_then_delete_a_series(page: Page):
     title = f"Severance {uuid.uuid4().hex[:6]}"
     page.goto("/")
-    expect(page.get_by_role("heading", name="Series Box")).to_be_visible()
+    expect(page.get_by_role("heading", name="Series Tracker")).to_be_visible()
 
     page.get_by_role("tab", name="Add a series").click()
     add = page.get_by_role("tabpanel", name="Add a series")
