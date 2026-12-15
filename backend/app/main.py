@@ -7,11 +7,11 @@ from sqlmodel import Session, select
 from app import db
 from app.ai_client import AIClientDep, AIServiceBadOutput, AIServiceUnavailable
 from app.models import (
-    Benefit,
-    BenefitCreate,
-    BenefitPublic,
-    BenefitUpdate,
     FromTextRequest,
+    Series,
+    SeriesCreate,
+    SeriesPublic,
+    SeriesUpdate,
 )
 from app.seed import seed_if_empty
 
@@ -25,21 +25,21 @@ async def lifespan(app: FastAPI):
     db.engine.dispose()
 
 
-app = FastAPI(title="Benefits API", lifespan=lifespan)
+app = FastAPI(title="Series Tracker API", lifespan=lifespan)
 
 
-def save(session: Session, benefit: Benefit) -> Benefit:
-    session.add(benefit)
+def save(session: Session, series: Series) -> Series:
+    session.add(series)
     session.commit()
-    session.refresh(benefit)
-    return benefit
+    session.refresh(series)
+    return series
 
 
-def get_or_404(session: Session, benefit_id: int) -> Benefit:
-    benefit = session.get(Benefit, benefit_id)
-    if benefit is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Benefit not found")
-    return benefit
+def get_or_404(session: Session, series_id: int) -> Series:
+    series = session.get(Series, series_id)
+    if series is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Series not found")
+    return series
 
 
 @app.get("/health")
@@ -47,53 +47,53 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/benefits", response_model=list[BenefitPublic])
-def list_benefits(
+@app.get("/series", response_model=list[SeriesPublic])
+def list_series(
     session: db.SessionDep,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
-) -> list[Benefit]:
-    query = select(Benefit).order_by(Benefit.id).offset(offset).limit(limit)
+) -> list[Series]:
+    query = select(Series).order_by(Series.id).offset(offset).limit(limit)
     return list(session.exec(query).all())
 
 
 @app.post(
-    "/benefits", response_model=BenefitPublic, status_code=status.HTTP_201_CREATED
+    "/series", response_model=SeriesPublic, status_code=status.HTTP_201_CREATED
 )
-def create_benefit(body: BenefitCreate, session: db.SessionDep) -> Benefit:
-    return save(session, Benefit.model_validate(body))
+def create_series(body: SeriesCreate, session: db.SessionDep) -> Series:
+    return save(session, Series.model_validate(body))
 
 
-@app.get("/benefits/{benefit_id}", response_model=BenefitPublic)
-def get_benefit(benefit_id: int, session: db.SessionDep) -> Benefit:
-    return get_or_404(session, benefit_id)
+@app.get("/series/{series_id}", response_model=SeriesPublic)
+def get_series(series_id: int, session: db.SessionDep) -> Series:
+    return get_or_404(session, series_id)
 
 
-@app.patch("/benefits/{benefit_id}", response_model=BenefitPublic)
-def update_benefit(
-    benefit_id: int, body: BenefitUpdate, session: db.SessionDep
-) -> Benefit:
-    benefit = get_or_404(session, benefit_id)
-    benefit.sqlmodel_update(body.model_dump(exclude_unset=True, exclude_none=True))
-    return save(session, benefit)
+@app.patch("/series/{series_id}", response_model=SeriesPublic)
+def update_series(
+    series_id: int, body: SeriesUpdate, session: db.SessionDep
+) -> Series:
+    series = get_or_404(session, series_id)
+    series.sqlmodel_update(body.model_dump(exclude_unset=True, exclude_none=True))
+    return save(session, series)
 
 
-@app.delete("/benefits/{benefit_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_benefit(benefit_id: int, session: db.SessionDep) -> None:
-    session.delete(get_or_404(session, benefit_id))
+@app.delete("/series/{series_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_series(series_id: int, session: db.SessionDep) -> None:
+    session.delete(get_or_404(session, series_id))
     session.commit()
 
 
 @app.post(
-    "/benefits/from-text",
-    response_model=BenefitPublic,
+    "/series/from-text",
+    response_model=SeriesPublic,
     status_code=status.HTTP_201_CREATED,
 )
-def create_benefit_from_text(
+def create_series_from_text(
     body: FromTextRequest, session: db.SessionDep, ai: AIClientDep
-) -> Benefit:
+) -> Series:
     try:
-        new_benefit = ai.extract_benefit(body.text)
+        new_series = ai.extract_series(body.text)
     except AIServiceUnavailable as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -104,4 +104,4 @@ def create_benefit_from_text(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="AI service returned invalid output",
         ) from exc
-    return save(session, Benefit.model_validate(new_benefit))
+    return save(session, Series.model_validate(new_series))

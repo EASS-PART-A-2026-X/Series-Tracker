@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from app.ai_client import BenefitExtraction
+from app.ai_client import SeriesExtraction
 from app.models import FromTextRequest
 
 PUBLISHED = json.loads((Path(__file__).parent / "ai_openapi.json").read_text())
@@ -19,8 +19,8 @@ def fields(schema: dict) -> dict:
 
 
 def test_backend_and_ai_service_agree():
-    ours = fields(BenefitExtraction.model_json_schema())
-    theirs = fields(SCHEMAS["BenefitExtraction"])
+    ours = fields(SeriesExtraction.model_json_schema())
+    theirs = fields(SCHEMAS["SeriesExtraction"])
     assert {name: theirs.get(name) for name in ours} == ours
 
     our_text = fields(FromTextRequest.model_json_schema())["text"]
