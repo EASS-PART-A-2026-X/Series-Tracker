@@ -11,14 +11,16 @@ AI_TIMEOUT = httpx.Timeout(100.0, connect=2.0)
 NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.UnsupportedProtocol)
 
 
-class Benefit(TypedDict):
-    """One benefit as the backend returns it."""
+class Series(TypedDict):
+    """One series as the backend returns it."""
 
     id: int
     title: str
-    category: str
-    min_age: int
-    description: str
+    genre: str
+    season: int
+    episode: int
+    status: str
+    notes: str | None
 
 
 class BackendError(Exception):
@@ -50,11 +52,11 @@ def _friendly(response: httpx.Response) -> str:
                 return "Please fix: " + "; ".join(problems)
             return f"Please fix: {detail}"
         case 404:
-            return "That benefit no longer exists. Reload the page."
+            return "That series no longer exists. Reload the page."
         case 503:
             return "AI service is unavailable, try again in a minute."
         case 502:
-            return "AI returned something unusable. Try rewording the benefit text."
+            return "AI returned something unusable. Try rewording the series text."
         case code:
             return f"The backend failed ({code}). Check its logs."
 
@@ -87,35 +89,28 @@ def _json(response: httpx.Response) -> Any:
         return response.json()
     except ValueError as exc:
         raise BackendError(
-            f"The service at {BACKEND_URL} did not answer like the Benefits Box API. "
+            f"The service at {BACKEND_URL} did not answer like the Series Box API. "
             "Check BACKEND_URL."
         ) from exc
 
 
-def list_recipes() -> list[Benefit]:
-    return _json(_request("GET", "/benefits", params={"limit": 100}))
+def list_series() -> list[Series]:
+    return _json(_request("GET", "/series", params={"limit": 100}))
 
 
-def create_recipe(recipe: dict) -> Benefit:
-    return _json(_request("POST", "/benefits", json=recipe))
+def create_series(series: dict) -> Series:
+    return _json(_request("POST", "/series", json=series))
 
 
-def update_recipe(recipe_id: int, changes: dict) -> Benefit:
-    return _json(_request("PATCH", f"/benefits/{recipe_id}", json=changes))
+def update_series(series_id: int, changes: dict) -> Series:
+    return _json(_request("PATCH", f"/series/{series_id}", json=changes))
 
 
-def delete_recipe(recipe_id: int) -> None:
-    _request("DELETE", f"/benefits/{recipe_id}")
+def delete_series(series_id: int) -> None:
+    _request("DELETE", f"/series/{series_id}")
 
 
-def create_from_text(text: str) -> Benefit:
+def create_from_text(text: str) -> Series:
     return _json(
-        _request("POST", "/benefits/from-text", json={"text": text}, timeout=AI_TIMEOUT)
+        _request("POST", "/series/from-text", json={"text": text}, timeout=AI_TIMEOUT)
     )
-
-
-# Domain-specific aliases
-list_benefits = list_recipes
-create_benefit = create_recipe
-update_benefit = update_recipe
-delete_benefit = delete_recipe

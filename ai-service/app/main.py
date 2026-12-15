@@ -3,9 +3,9 @@ from typing import Annotated
 from fastapi import Depends, FastAPI
 
 from app.agent import Deps, extract_agent
-from app.schemas import BenefitExtraction, ExtractRequest
+from app.schemas import ExtractRequest, SeriesExtraction
 
-app = FastAPI(title="Benefits Box AI service")
+app = FastAPI(title="Series Box AI service")
 
 
 def get_deps() -> Deps:
@@ -21,6 +21,6 @@ def health() -> dict[str, str]:
 
 
 @app.post("/extract")
-async def extract(body: ExtractRequest, deps: DepsDep) -> BenefitExtraction:
+async def extract(body: ExtractRequest, deps: DepsDep) -> SeriesExtraction:
     result = await extract_agent.run(body.text, deps=deps)
     return result.output

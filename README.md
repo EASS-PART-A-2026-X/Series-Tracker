@@ -1,12 +1,11 @@
-# Benefits Box — Personal Rights & Benefits Eligibility System
+# Series Box — TV Series Watch Tracker
 
-**Benefits Box** is a full-stack web application designed to help citizens discover and manage rights and benefits relevant to their personal profile (such as age and category of need). Instead of sifting through scattered regulations or unstructured policy texts, the system centralizes structured benefit rules—including category classification and minimum age eligibility (`min_age`)—laying the foundation for personalized eligibility matching.
+**Series Box** is a full-stack web application for tracking TV series and anime watch progress. Instead of keeping scattered notes about which season or episode you stopped on, the system centralizes your watchlist with structured metadata—title, genre, season, episode, watch status, and personal notes—and supports AI-assisted entry extraction from free text.
 
 ## Vision & Domain Model
 
-1. **Structured Rights & Benefits Repository (Current Release — EX2):** Stores and manages a clean catalog of citizen rights and benefits, each defined by a title, domain category, minimum age requirement, and eligibility details.
-2. **AI-Assisted Rule Extraction:** Converts unstructured text (such as government notices, regulations, or benefit descriptions) into validated, structured benefit records ready to be stored and queried.
-3. **Personalized Eligibility Checking (Roadmap — EX3):** Allows individuals to enter their personal details (age, status, and areas of interest) to match against stored eligibility criteria and identify which rights and benefits they qualify for.
+1. **Structured Series Repository:** Stores and manages your TV series watchlist (`GET /series`, `POST /series`, `PATCH /series/{id}`, `DELETE /series/{id}`), tracking `title`, `genre`, `season`, `episode`, `status`, and `notes`.
+2. **AI-Assisted Entry Extraction:** Converts unstructured text (such as personal reminders, messages, or watchlist notes) via `POST /series/from-text` and the AI service's `POST /extract` endpoint into validated, structured series records ready to be stored and queried.
 
 ## System Architecture
 
@@ -17,3 +16,4 @@ Browser ──► Frontend (Streamlit :8501) ──HTTP──► Backend (FastAP
                                                         │
                                                         ▼
                                                  SQLite Database
+```

@@ -1,4 +1,4 @@
-"""POST /benefits/from-text with ai-service faked by httpx.MockTransport."""
+"""POST /series/from-text with ai-service faked by httpx.MockTransport."""
 
 import json
 
@@ -9,10 +9,12 @@ from app.ai_client import TIMEOUT, AIClient, get_ai_client
 from app.main import app
 
 GOOD = {
-    "title": "Student Transit Pass",
-    "category": "Transport",
-    "min_age": 18,
-    "description": "Discounted public transit pass for eligible students.",
+    "title": "Severance",
+    "genre": "Sci-Fi",
+    "season": 2,
+    "episode": 4,
+    "status": "Watching",
+    "notes": "Stopped after episode 4 in season 2.",
 }
 
 
@@ -33,8 +35,8 @@ def fake_ai(client):
     return install
 
 
-def post_text(client, text="Student transit discount for 18+."):
-    return client.post("/benefits/from-text", json={"text": text})
+def post_text(client, text="Watching Severance season 2 episode 4."):
+    return client.post("/series/from-text", json={"text": text})
 
 
 def test_ai_down_is_503(client, fake_ai):
@@ -46,7 +48,7 @@ def test_ai_down_is_503(client, fake_ai):
     assert r.status_code == 503
     assert r.json() == {"detail": "AI service unavailable"}
     assert len(calls) == 1
-    assert client.get("/benefits").json() == []
+    assert client.get("/series").json() == []
 
 
 def test_broken_contract_is_502(client, fake_ai):
@@ -76,18 +78,20 @@ def test_timeouts_are_explicit():
     ai.close()
 
 
-def test_success_stores_the_benefit(client, fake_ai):
+def test_success_stores_the_series(client, fake_ai):
     calls = fake_ai(lambda request: httpx.Response(200, json=GOOD))
     r = post_text(client)
     assert r.status_code == 201
     saved = r.json()
-    assert saved["title"] == "Student Transit Pass"
-    assert saved["category"] == "Transport"
-    assert saved["min_age"] == 18
-    assert client.get(f"/benefits/{saved['id']}").json() == saved
+    assert saved["title"] == "Severance"
+    assert saved["genre"] == "Sci-Fi"
+    assert saved["season"] == 2
+    assert saved["episode"] == 4
+    assert saved["status"] == "Watching"
+    assert client.get(f"/series/{saved['id']}").json() == saved
     [sent] = calls
     assert (sent.method, sent.url.path) == ("POST", "/extract")
-    assert json.loads(sent.content) == {"text": "Student transit discount for 18+."}
+    assert json.loads(sent.content) == {"text": "Watching Severance season 2 episode 4."}
 
 
 def test_ai_timeout_is_503(client, fake_ai):
@@ -99,7 +103,7 @@ def test_ai_timeout_is_503(client, fake_ai):
     assert r.status_code == 503
     assert r.json() == {"detail": "AI service unavailable"}
     assert len(calls) == 1
-    assert client.get("/benefits").json() == []
+    assert client.get("/series").json() == []
 
 
 @pytest.mark.parametrize(
