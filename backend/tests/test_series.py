@@ -72,3 +72,73 @@ def test_delete_then_404(client):
 
 def test_each_test_starts_empty(client):
     assert client.get("/series").json() == []
+
+
+def test_create_without_image_url_defaults_to_none(client):
+    r = client.post("/series", json=VALID_SERIES)
+    assert r.status_code == status.HTTP_201_CREATED
+    assert r.json()["image_url"] is None
+
+
+def test_create_with_valid_image_urls(client):
+    for url in (
+        "https://images.unsplash.com/photo-1513694203232-719a280e022f?w=800",
+        "http://example.com/poster.png",
+    ):
+        r = client.post("/series", json={**VALID_SERIES, "image_url": url})
+        assert r.status_code == status.HTTP_201_CREATED
+        assert r.json()["image_url"] == url
+
+
+def test_create_blank_image_url_normalizes_to_none(client):
+    r = client.post("/series", json={**VALID_SERIES, "image_url": "   "})
+    assert r.status_code == status.HTTP_201_CREATED
+    assert r.json()["image_url"] is None
+
+
+def test_invalid_image_url_is_rejected(client):
+    bad_urls = [
+        "javascript:alert(1)",
+        "data:image/svg+xml,<svg/>",
+        "ftp://example.com/poster.jpg",
+        "file:///etc/passwd",
+        "not-a-url",
+        "https://",
+        "https://example.com/poster with spaces.jpg",
+    ]
+    sid = client.post("/series", json=VALID_SERIES).json()["id"]
+    for bad in bad_urls:
+        r_post = client.post("/series", json={**VALID_SERIES, "image_url": bad})
+        assert r_post.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+        r_patch = client.patch(f"/series/{sid}", json={"image_url": bad})
+        assert r_patch.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+
+
+def test_patch_sets_and_clears_image_url_and_forbids_extra(client):
+    sid = client.post("/series", json=VALID_SERIES).json()["id"]
+    url = "https://example.com/cover.jpg"
+    r = client.patch(f"/series/{sid}", json={"image_url": url})
+    assert r.status_code == 200
+    assert r.json()["image_url"] == url
+
+    r_clear = client.patch(f"/series/{sid}", json={"image_url": None})
+    assert r_clear.status_code == 200
+    assert r_clear.json()["image_url"] is None
+
+    r_extra = client.patch(f"/series/{sid}", json={"unknown": "nope"})
+    assert r_extra.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+    assert r_extra.json()["detail"][0]["type"] == "extra_forbidden"
+
+
+def test_only_three_core_statuses_are_allowed(client):
+    for valid in ("Plan to Watch", "Watching", "Completed"):
+        r = client.post("/series", json={**VALID_SERIES, "status": valid})
+        assert r.status_code == status.HTTP_201_CREATED
+        assert r.json()["status"] == valid
+
+    sid = client.post("/series", json=VALID_SERIES).json()["id"]
+    for invalid in ("On Hold", "Dropped", "Waiting for New Episodes", "Paused"):
+        r_post = client.post("/series", json={**VALID_SERIES, "status": invalid})
+        assert r_post.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+        r_patch = client.patch(f"/series/{sid}", json={"status": invalid})
+        assert r_patch.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT

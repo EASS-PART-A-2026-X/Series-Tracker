@@ -13,6 +13,7 @@ from app.models import (
     SeriesPublic,
     SeriesUpdate,
 )
+from app.poster import PosterFetcherDep
 from app.seed import seed_if_empty
 
 
@@ -58,8 +59,13 @@ def list_series(
 
 
 @app.post("/series", response_model=SeriesPublic, status_code=status.HTTP_201_CREATED)
-def create_series(body: SeriesCreate, session: db.SessionDep) -> Series:
-    return save(session, Series.model_validate(body))
+def create_series(
+    body: SeriesCreate, session: db.SessionDep, posters: PosterFetcherDep
+) -> Series:
+    series = Series.model_validate(body)
+    if series.image_url is None:
+        series.image_url = posters.fetch_poster_url(series.title)
+    return save(session, series)
 
 
 @app.get("/series/{series_id}", response_model=SeriesPublic)
@@ -67,10 +73,20 @@ def get_series(series_id: int, session: db.SessionDep) -> Series:
     return get_or_404(session, series_id)
 
 
+NON_NULLABLE_UPDATE_FIELDS = frozenset(
+    {"title", "genre", "season", "episode", "status"}
+)
+
+
 @app.patch("/series/{series_id}", response_model=SeriesPublic)
 def update_series(series_id: int, body: SeriesUpdate, session: db.SessionDep) -> Series:
     series = get_or_404(session, series_id)
-    series.sqlmodel_update(body.model_dump(exclude_unset=True, exclude_none=True))
+    updates = {
+        key: value
+        for key, value in body.model_dump(exclude_unset=True).items()
+        if value is not None or key not in NON_NULLABLE_UPDATE_FIELDS
+    }
+    series.sqlmodel_update(updates)
     return save(session, series)
 
 
@@ -86,7 +102,10 @@ def delete_series(series_id: int, session: db.SessionDep) -> None:
     status_code=status.HTTP_201_CREATED,
 )
 def create_series_from_text(
-    body: FromTextRequest, session: db.SessionDep, ai: AIClientDep
+    body: FromTextRequest,
+    session: db.SessionDep,
+    ai: AIClientDep,
+    posters: PosterFetcherDep,
 ) -> Series:
     try:
         new_series = ai.extract_series(body.text)
@@ -100,4 +119,7 @@ def create_series_from_text(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="AI service returned invalid output",
         ) from exc
-    return save(session, Series.model_validate(new_series))
+    series = Series.model_validate(new_series)
+    if series.image_url is None:
+        series.image_url = posters.fetch_poster_url(series.title)
+    return save(session, series)

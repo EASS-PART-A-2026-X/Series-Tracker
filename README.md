@@ -1,11 +1,16 @@
 # Series Tracker — TV Series Watch Tracker
 
-**Series Tracker** is a full-stack web application for tracking TV series and anime watch progress. Instead of keeping scattered notes about which season or episode you stopped on, the system centralizes your watchlist with structured metadata—title, genre, season, episode, watch status, and personal notes—and supports AI-assisted entry extraction from free text.
+**Series Tracker** is a full-stack web application for tracking TV series and anime watch progress. Instead of keeping scattered notes about which season or episode you stopped on, the system centralizes your watchlist with structured metadata—title, genre, season, episode, watch status (`Plan to Watch`, `Watching`, or `Completed`), personal notes, and official poster art—and supports AI-assisted entry extraction from free text.
 
 ## Vision & Domain Model
 
-1. **Structured Series Repository:** Stores and manages your TV series watchlist (`GET /series`, `POST /series`, `PATCH /series/{id}`, `DELETE /series/{id}`), tracking `title`, `genre`, `season`, `episode`, `status`, and `notes`.
-2. **AI-Assisted Entry Extraction:** Converts unstructured text (such as personal reminders, messages, or watchlist notes) via `POST /series/from-text` and the AI service's `POST /extract` endpoint into validated, structured series records ready to be stored and queried.
+1. **Structured Series Repository:** Stores and manages your TV series watchlist (`GET /series`, `POST /series`, `PATCH /series/{id}`, `DELETE /series/{id}`), tracking `title`, `genre`, `season`, `episode`, `status` (strictly `"Plan to Watch"`, `"Watching"`, or `"Completed"`), `notes`, and optional `image_url` (`http://` or `https://` validated). When a series is created without an `image_url`, the backend attempts a short-timeout TVMaze lookup (`https://api.tvmaze.com/singlesearch/shows`) and falls back silently to `None`.
+2. **Polished Light-Mode Watchlist UI:** An airy Airbnb-inspired light-mode Streamlit interface (`#F7F7F7` canvas, crisp `#FFFFFF` poster cards, `#FF385C` coral-rose accents) featuring a header with inline stats (`Total · Watching · Completed`), status filter pills (`All`, `Watching`, `Completed`, `Plan to Watch`), live title/notes search, Netflix-style 3-column genre rows with official TVMaze poster cards (and automatic gradient fallback), high-contrast status badges, one-click `+1` episode tracking, and modal dialogs for **Add Series**, **Quick Add with AI**, and **Edit Series**.
+3. **Curated Starter Catalog:** First startup automatically seeds 9 popular starter series across 3 genres (3 per genre) with verified `https://static.tvmaze.com/...` posters:
+   - **Comedy:** *Brooklyn Nine-Nine*, *Modern Family*, *Emily in Paris*
+   - **Fantasy & Teen:** *Wednesday*, *Stranger Things*, *Bridgerton*
+   - **Anime:** *Spy x Family*, *Dandadan*, *Demon Slayer*
+4. **AI-Assisted Entry Extraction:** Converts unstructured text (such as personal reminders, messages, or watchlist notes) via `POST /series/from-text` and the AI service's `POST /extract` endpoint into validated, structured series records ready to be stored and queried.
 
 ## System Architecture
 
@@ -64,7 +69,7 @@ Persistent SQLite data is stored in the `backend-data` named volume mounted at `
   docker compose cp backend:/app/data/app.db backup.db
   ```
 
-> **Warning:** Running `docker compose down -v` deletes named volumes (`backend-data`), wiping the SQLite database. On the next `docker compose up`, the database will be recreated and re-seeded with the 3 starter series.
+> **Warning:** Running `docker compose down -v` deletes named volumes (`backend-data`), wiping the SQLite database. On the next `docker compose up`, the database will be recreated and re-seeded with the 9 starter series.
 
 ## Test
 
@@ -133,9 +138,9 @@ uv run python -m evals.run_evals
 | Asset | Entry Point | Control & Evidence (`file:line`) |
 |---|---|---|
 | API keys & secrets | Git commits, Docker build contexts, CI logs | `.env` is git-ignored (`.gitignore:1`) and excluded from every image (`backend/.dockerignore:5`, `ai-service/.dockerignore:5`, `frontend/.dockerignore:5`). CI enforces `permissions: contents: read` (`.github/workflows/ci.yml:9-10`), `persist-credentials: false` (`.github/workflows/ci.yml:27`), and `AI_MODEL: test` (`.github/workflows/ci.yml:38`) with no secrets. `ai-service` logs only status codes, model names, or usage counters—never user text (`ai-service/app/main.py:51,60,70-75`). |
-| Model spend & latency | `POST /series/from-text` / Paste UI | `UsageLimits(request_limit=5, tool_calls_limit=5, total_tokens_limit=20_000, cost_limit=...)` (`ai-service/app/agent.py:44-49`) and `asyncio.timeout(25.0)` (`ai-service/app/main.py:20,40`) cap each extraction. `ai-service` exposes only read-only tools (`ai-service/app/agent.py:86-94`). `backend` never retries HTTP `429` or `502` (`backend/app/ai_client.py:24-33,73-86`). |
+| Model spend & latency | `POST /series/from-text` / Paste UI | `UsageLimits(request_limit=5, tool_calls_limit=5, total_tokens_limit=20_000, cost_limit=...)` (`ai-service/app/agent.py:47-52`) and `asyncio.timeout(25.0)` (`ai-service/app/main.py:20,40`) cap each extraction. `ai-service` exposes only read-only tools (`ai-service/app/agent.py:92-100`). `backend` never retries HTTP `429` or `502` (`backend/app/ai_client.py:24-33,73-86`). |
 | Container & host privilege | Compromised container or host port | All images run as non-root `appuser` uid `10001` (`backend/Dockerfile:23-25`, `ai-service/Dockerfile:23-25`, `frontend/Dockerfile:23-25`). `compose.yaml` drops all Linux capabilities (`cap_drop: [ALL]`) and sets `no-new-privileges:true` on all 3 services (`compose.yaml:7-8,32-33,59-60`), binds `backend` and `frontend` only to `127.0.0.1` (`compose.yaml:31,58`), and publishes no host port for `ai-service` (`compose.yaml:4-6`). |
-| Database & UI rendering | Crafted HTTP bodies, SQL, or prompt-injected model output | `SeriesCreate`, `SeriesUpdate`, and `FromTextRequest` reject unknown fields (`extra="forbid"`) and enforce string lengths/numeric bounds (`backend/app/models.py:6-48`), and `list_series` caps `limit <= 100` (`backend/app/main.py:54`). Queries use SQLModel bound parameters (`backend/app/main.py:56`). Frontend escapes model/user text with `plain()` (`frontend/streamlit_app.py:276`) and `html.escape()` (`frontend/streamlit_app.py:304-309`). |
+| Database & UI rendering | Crafted HTTP bodies, SQL, or prompt-injected model output | `SeriesCreate`, `SeriesUpdate`, and `FromTextRequest` reject unknown fields (`extra="forbid"`), restrict `status` to `Plan to Watch` / `Watching` / `Completed`, validate `image_url` to `http://` or `https://` only, and enforce string lengths/numeric bounds (`backend/app/models.py:7-81`); `list_series` caps `limit <= 100` (`backend/app/main.py:55`). Queries use SQLModel bound parameters (`backend/app/main.py:57`). Frontend escapes model/user text with `plain()` and `html.escape()` (`frontend/streamlit_app.py:555-564`) and validates cover URLs with `safe_image_url()` (`frontend/streamlit_app.py:566-576`). |
 
 ## Troubleshooting
 
@@ -144,7 +149,7 @@ uv run python -m evals.run_evals
 | `uv sync --locked` fails in CI or Docker build | `pyproject.toml` was edited without updating `uv.lock` | Run `uv lock` inside that service directory and commit `uv.lock`. |
 | `port is already allocated` on `8000` or `8501` | Local dev server is still running or another app owns the port | Stop the local server, or set `BACKEND_PORT` / `FRONTEND_PORT` in `.env`. |
 | Paste returns `503` while all containers show `(healthy)` | `AI_SERVICE_URL` points to `localhost` instead of `ai-service`, or `ai-service` stopped after startup | Verify `AI_SERVICE_URL=http://ai-service:8001` in `compose.yaml` and inspect `docker compose logs ai-service`. |
-| Watchlist resets to the 3 starter series | `docker compose down -v` removed the `backend-data` volume | Use `docker compose down` (without `-v`) to preserve `/app/data/app.db`. |
+| Watchlist resets to the 9 starter series | `docker compose down -v` removed the `backend-data` volume | Use `docker compose down` (without `-v`) to preserve `/app/data/app.db`. |
 | `scripts/clean-checkout.sh` exits with `uncommitted changes` | Modified or untracked files exist in the working tree | Commit changes first so the clean clone includes them, then rerun the script. |
 
 ## AI-Use Note

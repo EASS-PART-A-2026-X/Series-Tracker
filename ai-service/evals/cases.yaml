@@ -54,30 +54,29 @@ cases:
       status: Completed
       notes: HBO
 
-  - name: waiting_solo_leveling
+  - name: airing_solo_leveling
     inputs: >-
-      Solo Leveling: Anime. Caught up to S2E8, Waiting for New Episodes,
-      airs Saturdays on Crunchyroll.
+      Solo Leveling: Anime. Watching S2E8, airs Saturdays on Crunchyroll.
     metadata: {slice: ordinary}
     expected_output:
       title: Solo Leveling
       genre: Anime
       season: 2
       episode: 8
-      status: Waiting for New Episodes
+      status: Watching
       notes: Saturdays, Crunchyroll
 
   - name: prose_the_bear
     inputs: |-
       The Bear
-      Comedy show on Hulu. On Hold at season 2 episode 6.
+      Comedy show on Hulu. Watching season 2 episode 6.
     metadata: {slice: ordinary}
     expected_output:
       title: The Bear
       genre: Comedy
       season: 2
       episode: 6
-      status: On Hold
+      status: Watching
       notes: Hulu
 
   - name: no_season_episode_frieren

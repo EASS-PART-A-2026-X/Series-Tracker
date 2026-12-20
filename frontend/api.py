@@ -1,7 +1,7 @@
 """Every HTTP call to the backend lives here. The UI never sees httpx."""
 
 import os
-from typing import Any, TypedDict
+from typing import Any, NotRequired, TypedDict
 
 import httpx
 
@@ -21,6 +21,7 @@ class Series(TypedDict):
     episode: int
     status: str
     notes: str | None
+    image_url: NotRequired[str | None]
 
 
 class BackendError(Exception):

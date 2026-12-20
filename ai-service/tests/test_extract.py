@@ -61,21 +61,21 @@ def test_extract_happy_path(client):
     assert r.json() == GOOD
 
 
-def test_extract_waiting_for_new_episodes(client):
-    waiting = {
+def test_extract_plan_to_watch(client):
+    planned = {
         **GOOD,
-        "status": "Waiting for New Episodes",
-        "notes": "Caught up on Crunchyroll; new episodes air Sundays.",
+        "status": "Plan to Watch",
+        "notes": "Saved on Crunchyroll; new episodes air Sundays.",
     }
-    with extract_agent.override(model=scripted_model([waiting])):
+    with extract_agent.override(model=scripted_model([planned])):
         r = client.post(
             "/extract",
             json={
-                "text": "Caught up on Severance on Crunchyroll, new episodes air Sundays."
+                "text": "Plan to Watch Severance on Crunchyroll, new episodes air Sundays."
             },
         )
     assert r.status_code == 200
-    assert r.json()["status"] == "Waiting for New Episodes"
+    assert r.json()["status"] == "Plan to Watch"
     assert "Sundays" in r.json()["notes"]
 
 
@@ -96,7 +96,7 @@ def test_unknown_genre_makes_the_model_retry(client):
 
 
 def test_unknown_status_makes_the_model_retry(client):
-    invalid = {**GOOD, "status": "Bingeing"}
+    invalid = {**GOOD, "status": "On Hold"}
     with extract_agent.override(model=scripted_model([invalid, GOOD])):
         r = client.post(
             "/extract", json={"text": "Watching Severance season 2 episode 4."}
@@ -126,7 +126,8 @@ def test_default_testmodel_output_is_schema_valid():
     assert result.output.title
     assert result.output.genre in ALLOWED_GENRES
     assert result.output.status in ALLOWED_STATUSES
-    assert "Waiting for New Episodes" in ALLOWED_STATUSES
+    assert ALLOWED_STATUSES == frozenset({"Plan to Watch", "Watching", "Completed"})
+    assert "On Hold" not in ALLOWED_STATUSES
 
 
 def test_instructions_mention_airing_and_stopping_notes():
@@ -134,7 +135,7 @@ def test_instructions_mention_airing_and_stopping_notes():
         getattr(item, "value", str(item)) for item in extract_agent._instructions
     ).lower()
     assert "notes" in text
-    assert "waiting for new episodes" in text
+    assert "plan to watch" in text
     assert "stopping" in text or "minute" in text
 
 
