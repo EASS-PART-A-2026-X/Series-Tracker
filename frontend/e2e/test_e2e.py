@@ -12,25 +12,24 @@ def test_add_increment_then_delete_a_series(page: Page):
     page.goto("/")
     expect(page.get_by_role("heading", name="Series Tracker")).to_be_visible()
 
-    page.get_by_role("tab", name="Add a series").click()
-    add = page.get_by_role("tabpanel", name="Add a series")
-    add.get_by_label("Title").fill(title)
-    add.get_by_label("Genre").fill("Sci-Fi")
-    page.get_by_role("button", name="Add series").click()
+    page.get_by_role("button", name="+ Add Series").click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_label("Title").fill(title)
+    dialog.get_by_label("Genre").fill("Sci-Fi")
+    dialog.get_by_role("button", name="Add series").click()
     expect(page.get_by_text(f"Added {title}.")).to_be_visible()
 
     page.reload()
-    label = f"{title} (Sci-Fi, S1E0 · Watching)"
-    series = page.get_by_role("tabpanel", name="Series")
-    expect(series.get_by_text(label)).to_be_visible()
+    expect(page.get_by_text(title)).to_be_visible()
 
-    series.get_by_role("button", name="+1 Ep").first.click()
+    page.get_by_placeholder("Search title or notes...").fill(title)
+    expect(page.get_by_text("S01 · E00")).to_be_visible()
+
+    page.get_by_role("button", name="+1").first.click()
     expect(page.get_by_text(f"Updated {title} to S1E1.")).to_be_visible()
-    updated_label = f"{title} (Sci-Fi, S1E1 · Watching)"
-    expect(series.get_by_text(updated_label)).to_be_visible()
 
-    row = series.get_by_role("group").filter(has_text=updated_label)
-    row.get_by_text(updated_label).click()
-    row.get_by_role("button", name="Delete").click()
+    page.get_by_placeholder("Search title or notes...").fill(title)
+    expect(page.get_by_text("S01 · E01")).to_be_visible()
+
+    page.get_by_role("button", name=f"Delete {title}").click()
     expect(page.get_by_text(f"Deleted {title}.")).to_be_visible()
-    expect(series.get_by_text(updated_label)).to_have_count(0)

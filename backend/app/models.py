@@ -1,5 +1,24 @@
-from pydantic import ConfigDict
+from typing import Literal
+from urllib.parse import urlsplit
+
+from pydantic import ConfigDict, field_validator
 from sqlmodel import Field, SQLModel
+
+WatchStatus = Literal["Plan to Watch", "Watching", "Completed"]
+
+
+def _validate_image_url(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    if any(ch.isspace() for ch in cleaned):
+        raise ValueError("image_url must be a valid http:// or https:// URL")
+    parsed = urlsplit(cleaned)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("image_url must be a valid http:// or https:// URL")
+    return cleaned
 
 
 class SeriesBase(SQLModel):
@@ -9,6 +28,7 @@ class SeriesBase(SQLModel):
     episode: int = Field(default=0, ge=0, le=5000)
     status: str = Field(default="Watching", min_length=1, max_length=50)
     notes: str | None = Field(default=None, max_length=2000)
+    image_url: str | None = Field(default=None, max_length=2048)
 
 
 class Series(SeriesBase, table=True):
@@ -20,6 +40,13 @@ class SeriesCreate(SeriesBase):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
+    status: WatchStatus = Field(default="Watching")
+
+    @field_validator("image_url")
+    @classmethod
+    def validate_image_url(cls, value: str | None) -> str | None:
+        return _validate_image_url(value)
+
 
 class SeriesUpdate(SQLModel):
     """PATCH body: every field optional; send only what changes."""
@@ -30,8 +57,14 @@ class SeriesUpdate(SQLModel):
     genre: str | None = Field(default=None, min_length=1, max_length=100)
     season: int | None = Field(default=None, ge=0, le=500)
     episode: int | None = Field(default=None, ge=0, le=5000)
-    status: str | None = Field(default=None, min_length=1, max_length=50)
+    status: WatchStatus | None = Field(default=None)
     notes: str | None = Field(default=None, max_length=2000)
+    image_url: str | None = Field(default=None, max_length=2048)
+
+    @field_validator("image_url")
+    @classmethod
+    def validate_image_url(cls, value: str | None) -> str | None:
+        return _validate_image_url(value)
 
 
 class SeriesPublic(SeriesBase):

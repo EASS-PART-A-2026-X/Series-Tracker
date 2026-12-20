@@ -9,6 +9,12 @@ from app.db import get_session
 from app.main import app
 
 
+@pytest.fixture(autouse=True)
+def disable_live_tvmaze(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep pytest 100% offline: never make real TVMaze requests in tests."""
+    monkeypatch.setenv("TVMAZE_LOOKUP", "0")
+
+
 @pytest.fixture
 def session() -> Iterator[Session]:
     engine = create_engine(
