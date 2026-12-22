@@ -162,6 +162,6 @@ uv run python -m evals.run_evals
 
 | PR | Repository | Stars (dated) | License | Opened | Status / Merged | Verification / Notes |
 |---|---|---|---|---|---|---|
-| *(add PR #1)* | | | | | | |
-| *(add PR #2)* | | | | | | |
-| *(add PR #3)* | | | | | | |
+| [#32050](https://github.com/astral-sh/ruff/pull/32050) — Improve `PLW1508` rule example | [astral-sh/ruff](https://github.com/astral-sh/ruff) | 52,129 (2026-12-22) | MIT | 2026-12-18 | Merged (2026-12-21) | Updated `invalid_envvar_default.rs` doc example (fixes #27039) so `os.getenv` default and comparison both use strings (`"8080"`); 27 CI checks passed; approved and merged by maintainer `ntBre`. |
+| [#32811](https://github.com/matplotlib/matplotlib/pull/32811) — Fix broken gallery link in `double_pendulum.py` | [matplotlib/matplotlib](https://github.com/matplotlib/matplotlib) | 23,613 (2026-12-22) | PSF-2.0 (Matplotlib License) | 2026-12-18 | Merged (2026-12-21) | Replaced timed-out `solve_dpend.c` URL in `galleries/examples/animation/double_pendulum.py` (addresses #30306) with verified HTTP 200 GitHub URL and added `dpend` to `ci/codespell-ignore-words.txt`; 34 CI checks passed; reviewed by `tacaswell`, approved and merged by maintainer `QuLogic`. |
+| [#73167](https://github.com/pandas-dev/pandas/pull/73167) — Fix broken links in blog posts | [pandas-dev/pandas](https://github.com/pandas-dev/pandas) | 50,933 (2026-12-22) | BSD-3-Clause | 2026-12-21 | Merged (2026-12-21) | Updated 7 broken external links in `doc/source/community/blog/extension-arrays.md` and `pandas-1.0.md` (addresses #70086) after verifying live replacement URLs and Wayback Machine snapshots; 6 CI checks passed; approved and merged by maintainer `jbrockmendel`. |
