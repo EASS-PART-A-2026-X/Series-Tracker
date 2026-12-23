@@ -189,7 +189,7 @@ The CI `audit` job (`uv audit --locked --preview-features audit-command`) report
 
 | Package | Advisory | Service | Decision & Rationale |
 |---|---|---|---|
-| `pillow 13.0.0` | `GHSA-rr9w-vmjp-9cg9` (`CVE-2026-137940`, `ImageMath` integer division/modulo exception) | `frontend` (transitive dependency of `streamlit`) | **Accepted temporarily (monitor for fix):** No fixed `pillow` version is published yet, and Series Tracker never invokes `PIL.ImageMath` or processes user-uploaded image binaries (posters are rendered client-side via validated `http(s)` URLs). Keep CI `audit` visible (`continue-on-error: true`) and upgrade `frontend/uv.lock` once an upstream fix is released. |
+| `pillow 13.0.0` | `GHSA-rr9w-vmjp-9cg9` (`CVE-2026-137940`, `ImageMath` integer division/modulo exception) | `frontend` (transitive dependency of `streamlit`) | **Accepted temporarily (`--ignore-until-fixed`):** No fixed `pillow` version is published yet, and Series Tracker never invokes `PIL.ImageMath` or processes user-uploaded image binaries (posters are rendered client-side via validated `http(s)` URLs). CI runs `uv audit --ignore-until-fixed GHSA-rr9w-vmjp-9cg9`, which automatically re-alerts as soon as a fixed version is released. |
 
 ## Troubleshooting
 

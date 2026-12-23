@@ -76,7 +76,9 @@ jobs:
       - name: Known vulnerabilities in locked dependencies (OSV)
         run: |
           status=0
-          for service in backend ai-service frontend; do
+          for service in backend ai-service; do
             (cd "$service" && uv audit --locked --preview-features audit-command) || status=1
           done
+          # GHSA-rr9w-vmjp-9cg9 (pillow 13.0.0 via streamlit): no fix available yet; see README.md Security Review.
+          (cd frontend && uv audit --locked --preview-features audit-command --ignore-until-fixed GHSA-rr9w-vmjp-9cg9) || status=1
           exit "$status"
