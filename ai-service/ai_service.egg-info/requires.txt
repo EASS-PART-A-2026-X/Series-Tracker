@@ -1,2 +1,0 @@
-fastapi[standard]>=0.165.0
-pydantic-ai-slim[anthropic,google,openai]<3,>=2.57

@@ -14,7 +14,13 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.test import TestModel
 
 from app import main
-from app.agent import ALLOWED_GENRES, ALLOWED_STATUSES, Deps, extract_agent
+from app.agent import (
+    ALLOWED_GENRES,
+    ALLOWED_STATUSES,
+    Deps,
+    extract_agent,
+    parse_season_episode,
+)
 
 GOOD = {
     "title": "Severance",
@@ -216,3 +222,11 @@ def test_usage_is_logged_without_the_text(client, caplog):
     assert r.status_code == 200
     assert "requests=" in caplog.text
     assert "secret private" not in caplog.text
+
+
+def test_parse_season_episode_plain_tool():
+    assert parse_season_episode("Severance S2E4") == {"season": 2, "episode": 4}
+    assert parse_season_episode("Season 3 Episode 12") == {"season": 3, "episode": 12}
+    assert parse_season_episode("ep 7") == {"season": None, "episode": 7}
+    assert parse_season_episode("season 5") == {"season": 5, "episode": None}
+    assert parse_season_episode("just watching") == {"season": None, "episode": None}

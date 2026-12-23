@@ -1,8 +1,0 @@
-Metadata-Version: 2.4
-Name: ai-service
-Version: 0.1.0
-Summary: Add your description here
-Requires-Python: >=3.14
-Description-Content-Type: text/markdown
-Requires-Dist: fastapi[standard]>=0.165.0
-Requires-Dist: pydantic-ai-slim[anthropic,google,openai]<3,>=2.57

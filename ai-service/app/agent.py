@@ -1,4 +1,5 @@
 import os
+import re
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -98,6 +99,26 @@ def allowed_genres(ctx: RunContext[Deps]) -> list[str]:
 def allowed_statuses(ctx: RunContext[Deps]) -> list[str]:
     """Return the allowed watch statuses for this run."""
     return sorted(ctx.deps.allowed_statuses)
+
+
+_SEASON_EPISODE_RE = re.compile(
+    r"(?:s(?:eason)?\s*(?P<season>\d+))?\s*(?:e(?:p(?:isode)?)?\s*(?P<episode>\d+))",
+    re.IGNORECASE,
+)
+
+
+@extract_agent.tool_plain
+def parse_season_episode(label: str) -> dict[str, int | None]:
+    """Parse shorthand markers such as 'S2E4' or 'Season 2 Episode 4' into integers."""
+    match = _SEASON_EPISODE_RE.search(label)
+    if match:
+        season = int(match.group("season")) if match.group("season") else None
+        episode = int(match.group("episode")) if match.group("episode") else None
+        return {"season": season, "episode": episode}
+    season_only = re.search(r"s(?:eason)?\s*(\d+)", label, re.IGNORECASE)
+    if season_only:
+        return {"season": int(season_only.group(1)), "episode": None}
+    return {"season": None, "episode": None}
 
 
 @extract_agent.output_validator

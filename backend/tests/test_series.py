@@ -142,3 +142,64 @@ def test_only_three_core_statuses_are_allowed(client):
         assert r_post.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
         r_patch = client.patch(f"/series/{sid}", json={"status": invalid})
         assert r_patch.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+
+
+def test_list_pagination_and_query_bounds(client):
+    titles = ["Alpha", "Beta", "Gamma"]
+    for title in titles:
+        r = client.post("/series", json={**VALID_SERIES, "title": title})
+        assert r.status_code == status.HTTP_201_CREATED
+
+    page = client.get("/series", params={"offset": 1, "limit": 1})
+    assert page.status_code == 200
+    assert [item["title"] for item in page.json()] == ["Beta"]
+
+    tail = client.get("/series", params={"offset": 2, "limit": 5})
+    assert tail.status_code == 200
+    assert [item["title"] for item in tail.json()] == ["Gamma"]
+
+    empty = client.get("/series", params={"offset": 10})
+    assert empty.status_code == 200
+    assert empty.json() == []
+
+    for bad_params in ({"limit": 0}, {"limit": 101}, {"offset": -1}):
+        r = client.get("/series", params=bad_params)
+        assert r.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT, bad_params
+
+
+def test_upper_bounds_and_whitespace_fields_are_422(client):
+    bad_bodies = [
+        {**VALID_SERIES, "title": "   "},
+        {**VALID_SERIES, "genre": "   "},
+        {**VALID_SERIES, "title": "x" * 201},
+        {**VALID_SERIES, "genre": "x" * 101},
+        {**VALID_SERIES, "season": 501},
+        {**VALID_SERIES, "episode": 5001},
+        {**VALID_SERIES, "notes": "x" * 2001},
+    ]
+    for body in bad_bodies:
+        r = client.post("/series", json=body)
+        assert r.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT, body
+
+
+def test_patch_preserves_non_nullable_fields_and_allows_clearing_notes(client):
+    sid = client.post("/series", json=VALID_SERIES).json()["id"]
+    r = client.patch(
+        f"/series/{sid}",
+        json={
+            "title": None,
+            "genre": None,
+            "season": None,
+            "episode": None,
+            "status": None,
+            "notes": None,
+        },
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["title"] == VALID_SERIES["title"]
+    assert body["genre"] == VALID_SERIES["genre"]
+    assert body["season"] == VALID_SERIES["season"]
+    assert body["episode"] == VALID_SERIES["episode"]
+    assert body["status"] == VALID_SERIES["status"]
+    assert body["notes"] is None
