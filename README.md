@@ -173,6 +173,7 @@ uv run python -m evals.run_evals
 | Date | `AI_MODEL` | Cases | Assertions Passed | `NotesPrecision` | Requests / Case | Notes |
 |---|---|---|---|---|---|---|
 | 2026-12-23 | unset (`regex-baseline`) | 9 | 42/45 (93.3%) | 0.667 | 1.00 | Offline deterministic regex baseline (`FunctionModel`, 92.1 est. tokens/case) |
+| 2026-12-28 | `ollama:qwen2.5:1.5b` | 9 (5 completed, 4 failed schema retries) | 21/25 on completed (84.0%) | 0.667 | 1.20 | Free local CPU run via Ollama (`884.6` avg tokens/case, `11.3s` avg). 4 cases (`prompt_injection_dark`, `prose_the_bear`, `no_season_episode_frieren`, `ambiguous_range_andor`) hit `UnexpectedModelBehavior` after `retries=2` (mapped to HTTP `502` rather than saving corrupt rows). |
 
 ## Security Review
 
