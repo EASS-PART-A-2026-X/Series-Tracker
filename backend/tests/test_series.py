@@ -130,13 +130,33 @@ def test_patch_sets_and_clears_image_url_and_forbids_extra(client):
     assert r_extra.json()["detail"][0]["type"] == "extra_forbidden"
 
 
-def test_only_three_core_statuses_are_allowed(client):
-    for valid in ("Plan to Watch", "Watching", "Completed"):
+def test_only_four_core_statuses_are_allowed(client):
+    for valid in ("Plan to Watch", "Watching", "Waiting", "Completed"):
         r = client.post("/series", json={**VALID_SERIES, "status": valid})
         assert r.status_code == status.HTTP_201_CREATED
         assert r.json()["status"] == valid
 
+    # Verify PATCH transitions to and from Waiting (including New Season bump).
     sid = client.post("/series", json=VALID_SERIES).json()["id"]
+    r_wait = client.patch(f"/series/{sid}", json={"status": "Waiting"})
+    assert r_wait.status_code == 200
+    assert r_wait.json()["status"] == "Waiting"
+    assert r_wait.json()["season"] == 2
+    assert r_wait.json()["episode"] == 4
+
+    r_resume = client.patch(
+        f"/series/{sid}", json={"status": "Watching", "season": 3, "episode": 1}
+    )
+    assert r_resume.status_code == 200
+    assert r_resume.json()["status"] == "Watching"
+    assert r_resume.json()["season"] == 3
+    assert r_resume.json()["episode"] == 1
+
+    # Verify Waiting items appear in list results cleanly.
+    client.patch(f"/series/{sid}", json={"status": "Waiting"})
+    listed = client.get("/series").json()
+    assert any(item["id"] == sid and item["status"] == "Waiting" for item in listed)
+
     for invalid in ("On Hold", "Dropped", "Waiting for New Episodes", "Paused"):
         r_post = client.post("/series", json={**VALID_SERIES, "status": invalid})
         assert r_post.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT

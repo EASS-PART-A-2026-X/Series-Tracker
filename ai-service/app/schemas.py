@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-WatchStatus = Literal["Plan to Watch", "Watching", "Completed"]
+WatchStatus = Literal["Plan to Watch", "Watching", "Waiting", "Completed"]
 
 
 class ExtractRequest(BaseModel):

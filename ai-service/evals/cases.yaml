@@ -115,3 +115,16 @@ cases:
       episode: 10
       status: Completed
       notes: null
+
+  - name: waiting_next_season_severance
+    inputs: >-
+      Severance: Sci-Fi. Finished Season 2 Episode 10 on Apple TV+, waiting
+      for the next season.
+    metadata: {slice: ordinary}
+    expected_output:
+      title: Severance
+      genre: Sci-Fi
+      season: 2
+      episode: 10
+      status: Waiting
+      notes: Apple TV+

@@ -125,6 +125,27 @@ def test_default_runtime_testmodel_succeeds_without_override(client):
     assert data["episode"] >= 0
 
 
+def test_extract_waiting_status(client):
+    waiting = {
+        **GOOD,
+        "season": 2,
+        "episode": 10,
+        "status": "Waiting",
+        "notes": "Finished latest season on Apple TV+, waiting for Season 3.",
+    }
+    with extract_agent.override(model=scripted_model([waiting])):
+        r = client.post(
+            "/extract",
+            json={
+                "text": "Done with the latest season of Severance S2E10 on Apple TV+, waiting for the next season."
+            },
+        )
+    assert r.status_code == 200
+    assert r.json()["status"] == "Waiting"
+    assert r.json()["season"] == 2
+    assert r.json()["episode"] == 10
+
+
 def test_default_testmodel_output_is_schema_valid():
     result = extract_agent.run_sync("anything", deps=Deps())
     assert result.output.season >= 0
@@ -132,7 +153,9 @@ def test_default_testmodel_output_is_schema_valid():
     assert result.output.title
     assert result.output.genre in ALLOWED_GENRES
     assert result.output.status in ALLOWED_STATUSES
-    assert ALLOWED_STATUSES == frozenset({"Plan to Watch", "Watching", "Completed"})
+    assert ALLOWED_STATUSES == frozenset(
+        {"Plan to Watch", "Watching", "Waiting", "Completed"}
+    )
     assert "On Hold" not in ALLOWED_STATUSES
 
 
@@ -142,6 +165,7 @@ def test_instructions_mention_airing_and_stopping_notes():
     ).lower()
     assert "notes" in text
     assert "plan to watch" in text
+    assert "waiting" in text
     assert "stopping" in text or "minute" in text
 
 

@@ -1,6 +1,10 @@
 from sqlmodel import Session, select
 
-from app.models import Series
+from app.auth import hash_password
+from app.models import Series, User
+
+DEMO_USERNAME = "demo"
+DEMO_PASSWORD = "demo1234"
 
 SEED: list[dict] = [
     {
@@ -87,10 +91,34 @@ SEED: list[dict] = [
 ]
 
 
+def ensure_demo_user(session: Session) -> User:
+    """Ensure the starter demo user exists and return it."""
+    existing = session.exec(select(User).where(User.username == DEMO_USERNAME)).first()
+    if existing is not None:
+        return existing
+    demo = User(username=DEMO_USERNAME, password_hash=hash_password(DEMO_PASSWORD))
+    session.add(demo)
+    session.commit()
+    session.refresh(demo)
+    return demo
+
+
 def seed_if_empty(session: Session) -> int:
-    """Insert the demo rows only when the table is empty. Returns rows added."""
+    """Ensure the demo user exists and seed starter series if the table is empty."""
+    demo = ensure_demo_user(session)
+    assert demo.id is not None
+
+    # Backfill any legacy rows created prior to multi-user auth.
+    orphan_rows = session.exec(select(Series).where(Series.user_id.is_(None))).all()  # type: ignore[union-attr]
+    if orphan_rows:
+        for row in orphan_rows:
+            row.user_id = demo.id
+        session.commit()
+
     if session.exec(select(Series).limit(1)).first() is not None:
         return 0
-    session.add_all([Series.model_validate(row) for row in SEED])
+    session.add_all(
+        [Series.model_validate({**row, "user_id": demo.id}) for row in SEED]
+    )
     session.commit()
     return len(SEED)

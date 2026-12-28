@@ -50,8 +50,15 @@ docker compose -p "$project" up --build --wait --wait-timeout 180
 check() { curl --fail --silent --show-error --output /dev/null "$@"; }
 check "http://localhost:$BACKEND_PORT/health"
 check "http://localhost:$FRONTEND_PORT/_stcore/health"
+unauth="$(curl --silent --output /dev/null --write-out '%{http_code}' "http://localhost:$BACKEND_PORT/series")"
+test "$unauth" = "401"
+token="$(curl --fail --silent --show-error -X POST \
+  -H "Content-Type: application/json" \
+  -d '{"username": "demo", "password": "demo1234"}' \
+  "http://localhost:$BACKEND_PORT/auth/login" | python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')"
 check -X POST "http://localhost:$BACKEND_PORT/series/from-text" \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $token" \
   -d '{"text": "Watching Severance season 2 episode 4 on Apple TV+."}'
 
 for service in backend ai-service frontend; do

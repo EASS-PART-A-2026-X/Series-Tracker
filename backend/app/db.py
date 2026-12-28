@@ -18,6 +18,7 @@ def make_engine(url: str) -> Engine:
         cursor = dbapi_conn.cursor()
         try:
             cursor.execute("PRAGMA busy_timeout=5000")
+            cursor.execute("PRAGMA foreign_keys=ON")
             db_file = eng.url.database
             if db_file and db_file != ":memory:":
                 cursor.execute("PRAGMA journal_mode=WAL")
@@ -43,6 +44,8 @@ def create_db_and_tables() -> None:
             conn.exec_driver_sql(
                 "ALTER TABLE series ADD COLUMN image_url VARCHAR(2048)"
             )
+        if cols and "user_id" not in cols:
+            conn.exec_driver_sql("ALTER TABLE series ADD COLUMN user_id INTEGER")
 
 
 def get_session() -> Iterator[Session]:

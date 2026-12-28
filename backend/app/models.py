@@ -1,10 +1,22 @@
+import re
+from datetime import UTC, datetime
 from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import ConfigDict, field_validator
 from sqlmodel import Field, SQLModel
 
-WatchStatus = Literal["Plan to Watch", "Watching", "Completed"]
+WatchStatus = Literal["Plan to Watch", "Watching", "Waiting", "Completed"]
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def _normalize_username(value: object) -> object:
+    if isinstance(value, str):
+        return value.strip().lower()
+    return value
 
 
 def _validate_image_url(value: str | None) -> str | None:
@@ -21,6 +33,63 @@ def _validate_image_url(value: str | None) -> str | None:
     return cleaned
 
 
+class User(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    username: str = Field(min_length=3, max_length=50, unique=True, index=True)
+    password_hash: str = Field(max_length=255)
+    created_at: datetime = Field(default_factory=_utcnow)
+
+
+class UserSession(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    token_hash: str = Field(max_length=64, unique=True, index=True)
+    expires_at: datetime
+
+
+class RegisterRequest(SQLModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=3, max_length=50)
+    password: str = Field(min_length=6, max_length=128)
+
+    @field_validator("username", mode="before")
+    @classmethod
+    def normalize_username(cls, value: object) -> object:
+        return _normalize_username(value)
+
+    @field_validator("username")
+    @classmethod
+    def validate_username_chars(cls, value: str) -> str:
+        if not re.fullmatch(r"[a-z0-9_.-]+", value):
+            raise ValueError(
+                "Username may only contain letters, numbers, dots, hyphens, and underscores"
+            )
+        return value
+
+
+class LoginRequest(SQLModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=1, max_length=50)
+    password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("username", mode="before")
+    @classmethod
+    def normalize_username(cls, value: object) -> object:
+        return _normalize_username(value)
+
+
+class UserPublic(SQLModel):
+    id: int
+    username: str
+
+
+class AuthResponse(SQLModel):
+    token: str
+    user: UserPublic
+
+
 class SeriesBase(SQLModel):
     title: str = Field(min_length=1, max_length=200)
     genre: str = Field(min_length=1, max_length=100)
@@ -33,6 +102,7 @@ class SeriesBase(SQLModel):
 
 class Series(SeriesBase, table=True):
     id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
 
 
 class SeriesCreate(SeriesBase):

@@ -31,6 +31,7 @@ ALLOWED_STATUSES = frozenset(
     {
         "Plan to Watch",
         "Watching",
+        "Waiting",
         "Completed",
     }
 )
@@ -93,8 +94,10 @@ extract_agent = Agent(
         "Set season (default 1) and episode (default 0) as non-negative integers. "
         "If the text specifies an episode range (e.g. 'episodes 4 to 6'), use the lower bound (e.g. 4). "
         "Call allowed_genres and allowed_statuses and choose one value from each list "
-        "(use 'Watching' for active or airing shows, 'Plan to Watch' for not-yet-started shows, "
-        "and 'Completed' for finished shows). "
+        "(use 'Watching' for active or currently airing shows, 'Plan to Watch' for not-yet-started shows, "
+        "'Waiting' when all aired episodes are finished and the user is waiting for the next season "
+        "— e.g. 'waiting for the next season', 'between seasons', 'done with the latest season', "
+        "'finished all aired episodes' — and 'Completed' only when the entire series / all seasons are finished). "
         "Whenever the text mentions release schedules (e.g. 'airs every Friday', 'new episodes Sundays'), "
         "streaming/broadcast platforms (e.g. 'Apple TV+', 'Netflix', 'Crunchyroll'), "
         "or exact stopping points/timestamps (e.g. 'stopped at minute 20', 'paused at 14:30'), "

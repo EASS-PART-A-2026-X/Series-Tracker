@@ -134,6 +134,7 @@
             "enum": [
               "Plan to Watch",
               "Watching",
+              "Waiting",
               "Completed"
             ],
             "title": "Status",
