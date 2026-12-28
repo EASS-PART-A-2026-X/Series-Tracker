@@ -5,8 +5,8 @@ from collections.abc import Iterator
 from typing import Annotated
 
 import httpx
-from fastapi import Depends
-from pydantic import BaseModel, Field, ValidationError
+from fastapi import Depends, Request
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from tenacity import (
     retry,
     retry_if_exception,
@@ -14,7 +14,7 @@ from tenacity import (
     wait_exponential,
 )
 
-from app.models import SeriesCreate
+from app.models import SeriesCreate, WatchStatus
 
 AI_SERVICE_URL = os.getenv("AI_SERVICE_URL", "http://localhost:8001")
 TIMEOUT = httpx.Timeout(connect=2.0, read=30.0, write=5.0, pool=2.0)
@@ -36,11 +36,13 @@ def _is_transient(exc: BaseException) -> bool:
 class SeriesExtraction(BaseModel):
     """The ai-service contract: what POST /extract must return."""
 
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     title: str = Field(min_length=1, max_length=200)
     genre: str = Field(min_length=1, max_length=100)
     season: int = Field(default=1, ge=0, le=500)
     episode: int = Field(default=0, ge=0, le=5000)
-    status: str = Field(default="Watching", min_length=1, max_length=50)
+    status: WatchStatus = Field(default="Watching")
     notes: str | None = Field(default=None, max_length=2000)
 
 
@@ -103,7 +105,11 @@ class AIClient:
             raise AIServiceBadOutput("ai-service response broke the contract") from exc
 
 
-def get_ai_client() -> Iterator[AIClient]:
+def get_ai_client(request: Request) -> Iterator[AIClient]:
+    shared = getattr(request.app.state, "ai_client", None)
+    if shared is not None:
+        yield shared
+        return
     client = AIClient()
     try:
         yield client

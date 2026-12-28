@@ -34,3 +34,15 @@ def test_seed_is_idempotent(session):
         SeriesCreate.model_validate(row)
     assert seed_if_empty(session) == len(SEED)
     assert seed_if_empty(session) == 0
+
+
+def test_file_sqlite_enables_wal_and_busy_timeout(tmp_path):
+    eng = db.make_engine(f"sqlite:///{tmp_path / 'wal.db'}")
+    try:
+        with eng.connect() as conn:
+            mode = conn.exec_driver_sql("PRAGMA journal_mode").scalar_one()
+            timeout = conn.exec_driver_sql("PRAGMA busy_timeout").scalar_one()
+        assert str(mode).lower() == "wal"
+        assert int(timeout) == 5000
+    finally:
+        eng.dispose()

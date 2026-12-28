@@ -5,7 +5,12 @@ from fastapi import FastAPI, HTTPException, Query, status
 from sqlmodel import Session, select
 
 from app import db
-from app.ai_client import AIClientDep, AIServiceBadOutput, AIServiceUnavailable
+from app.ai_client import (
+    AIClient,
+    AIClientDep,
+    AIServiceBadOutput,
+    AIServiceUnavailable,
+)
 from app.models import (
     FromTextRequest,
     Series,
@@ -13,7 +18,7 @@ from app.models import (
     SeriesPublic,
     SeriesUpdate,
 )
-from app.poster import PosterFetcherDep
+from app.poster import PosterFetcher, PosterFetcherDep
 from app.seed import seed_if_empty
 
 
@@ -22,8 +27,14 @@ async def lifespan(app: FastAPI):
     db.create_db_and_tables()
     with Session(db.engine) as session:
         seed_if_empty(session)
-    yield
-    db.engine.dispose()
+    app.state.ai_client = AIClient()
+    app.state.poster_fetcher = PosterFetcher()
+    try:
+        yield
+    finally:
+        app.state.ai_client.close()
+        app.state.poster_fetcher.close()
+        db.engine.dispose()
 
 
 app = FastAPI(title="Series Tracker API", lifespan=lifespan)

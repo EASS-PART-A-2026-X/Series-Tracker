@@ -11,9 +11,13 @@ SCHEMAS = PUBLISHED["components"]["schemas"]
 
 
 def fields(schema: dict) -> dict:
-    """Field names, types and limits (ignoring titles and descriptions)."""
+    """Field names, types and limits (ignoring titles, descriptions, and null defaults)."""
     return {
-        name: {k: v for k, v in rules.items() if k not in ("title", "description")}
+        name: {
+            k: v
+            for k, v in rules.items()
+            if k not in ("title", "description") and not (k == "default" and v is None)
+        }
         for name, rules in schema["properties"].items()
     }
 

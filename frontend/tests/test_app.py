@@ -351,3 +351,66 @@ def test_paste_shows_ai_errors(backend, status):
     assert len(post.calls) == 1
     assert at.error[0].value == AI_ERRORS[status]
     assert at.text_area(key="paste-text").value == PASTE
+
+
+def test_paste_blank_text_warns_without_calling_backend(backend):
+    post = backend.post("/series/from-text").mock(return_value=httpx.Response(201))
+    at = start_app(backend, [])
+    at.button(key="open-ai-modal").click().run()
+    at.text_area(key="paste-text").input("   ")
+    at.button(key="paste-submit").click().run()
+    assert not at.exception
+    assert len(post.calls) == 0
+    assert "Paste some series text" in at.warning[0].value
+
+
+def test_poster_alt_text_is_not_backslash_escaped(backend):
+    item = {
+        "id": 1,
+        "title": "Brooklyn Nine-Nine",
+        "genre": "Comedy",
+        "season": 5,
+        "episode": 14,
+        "status": "Watching",
+        "notes": "Heist!",
+        "image_url": "https://example.com/b99.jpg",
+    }
+    at = start_app(backend, [item])
+    assert not at.exception
+    all_md = "\n".join(m.value for m in at.markdown)
+    assert "alt='Brooklyn Nine-Nine'" in all_md
+    assert "Nine\\-Nine'" not in all_md
+
+
+def test_edit_modal_loads_fresh_episode_after_increment(backend):
+    initial = {
+        "id": 1,
+        "title": "Severance",
+        "genre": "Sci-Fi",
+        "season": 2,
+        "episode": 4,
+        "status": "Watching",
+        "notes": "Apple TV+",
+        "image_url": None,
+    }
+    incremented = {**initial, "episode": 5}
+    get_route = backend.get("/series").mock(
+        side_effect=[
+            httpx.Response(200, json=[initial]),
+            httpx.Response(200, json=[initial]),
+            httpx.Response(200, json=[initial]),
+            httpx.Response(200, json=[incremented]),
+            httpx.Response(200, json=[incremented]),
+        ]
+    )
+    backend.patch("/series/1").mock(return_value=httpx.Response(200, json=incremented))
+
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    at.button(key="edit-btn-1").click().run()
+    assert at.number_input(key="edit-1-episode").value == 4
+
+    at.button(key="inc-ep-1").click().run()
+    at.button(key="edit-btn-1").click().run()
+    assert not at.exception
+    assert len(get_route.calls) >= 4
+    assert at.number_input(key="edit-1-episode").value == 5

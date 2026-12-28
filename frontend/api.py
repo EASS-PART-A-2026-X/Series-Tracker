@@ -9,6 +9,10 @@ BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
 TIMEOUT = httpx.Timeout(10.0, connect=2.0)
 AI_TIMEOUT = httpx.Timeout(100.0, connect=2.0)
 NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.UnsupportedProtocol)
+PAGE_SIZE = 100
+MAX_PAGES = 20
+
+_HTTP_CLIENT = httpx.Client()
 
 
 class Series(TypedDict):
@@ -65,7 +69,7 @@ def _friendly(response: httpx.Response) -> str:
 def _request(method: str, path: str, **kwargs) -> httpx.Response:
     kwargs.setdefault("timeout", TIMEOUT)
     try:
-        response = httpx.request(method, f"{BACKEND_URL}{path}", **kwargs)
+        response = _HTTP_CLIENT.request(method, f"{BACKEND_URL}{path}", **kwargs)
     except NOT_SENT as exc:
         raise BackendUnavailable(
             f"Cannot reach the backend at {BACKEND_URL}. "
@@ -96,7 +100,25 @@ def _json(response: httpx.Response) -> Any:
 
 
 def list_series() -> list[Series]:
-    return _json(_request("GET", "/series", params={"limit": 100}))
+    """Fetch all series pages from the backend up to a bounded safety cap."""
+    items: list[Series] = []
+    for page_idx in range(MAX_PAGES):
+        offset = page_idx * PAGE_SIZE
+        params = (
+            {"limit": PAGE_SIZE}
+            if offset == 0
+            else {"limit": PAGE_SIZE, "offset": offset}
+        )
+        batch = _json(_request("GET", "/series", params=params))
+        if not isinstance(batch, list):
+            raise BackendError(
+                f"The service at {BACKEND_URL} did not answer like the Series Tracker API. "
+                "Check BACKEND_URL."
+            )
+        items.extend(batch)
+        if len(batch) < PAGE_SIZE:
+            break
+    return items
 
 
 def create_series(series: dict) -> Series:

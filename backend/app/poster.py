@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from typing import Annotated
 
 import httpx
-from fastapi import Depends
+from fastapi import Depends, Request
 
 from app.models import _validate_image_url
 
@@ -59,7 +59,11 @@ class PosterFetcher:
             return None
 
 
-def get_poster_fetcher() -> Iterator[PosterFetcher]:
+def get_poster_fetcher(request: Request) -> Iterator[PosterFetcher]:
+    shared = getattr(request.app.state, "poster_fetcher", None)
+    if shared is not None:
+        yield shared
+        return
     fetcher = PosterFetcher()
     try:
         yield fetcher

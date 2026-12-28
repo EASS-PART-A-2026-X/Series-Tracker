@@ -4,14 +4,27 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends
-from sqlalchemy import Engine
+from sqlalchemy import Engine, event
 from sqlmodel import Session, SQLModel, create_engine
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./data/app.db")
 
 
 def make_engine(url: str) -> Engine:
-    return create_engine(url, connect_args={"check_same_thread": False})
+    eng = create_engine(url, connect_args={"check_same_thread": False})
+
+    @event.listens_for(eng, "connect")
+    def _configure_sqlite(dbapi_conn, _connection_record) -> None:
+        cursor = dbapi_conn.cursor()
+        try:
+            cursor.execute("PRAGMA busy_timeout=5000")
+            db_file = eng.url.database
+            if db_file and db_file != ":memory:":
+                cursor.execute("PRAGMA journal_mode=WAL")
+        finally:
+            cursor.close()
+
+    return eng
 
 
 engine = make_engine(DATABASE_URL)
@@ -19,7 +32,7 @@ engine = make_engine(DATABASE_URL)
 
 def create_db_and_tables() -> None:
     db_file = engine.url.database  # e.g. "./data/app.db"; None for in-memory
-    if db_file:
+    if db_file and db_file != ":memory:":
         Path(db_file).parent.mkdir(parents=True, exist_ok=True)
     SQLModel.metadata.create_all(engine)
     with engine.begin() as conn:

@@ -68,69 +68,6 @@
   },
   "components": {
     "schemas": {
-      "SeriesExtraction": {
-        "properties": {
-          "title": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Title",
-            "description": "Series title"
-          },
-          "genre": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Genre",
-            "description": "Series genre"
-          },
-          "season": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 500,
-            "title": "Season",
-            "description": "Season number",
-            "default": 1
-          },
-          "episode": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 5000,
-            "title": "Episode",
-            "description": "Episode number",
-            "default": 0
-          },
-          "status": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 50,
-            "title": "Status",
-            "description": "Watch status",
-            "default": "Watching"
-          },
-          "notes": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 2000
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notes",
-            "description": "Additional notes",
-            "default": null
-          }
-        },
-        "type": "object",
-        "required": [
-          "title",
-          "genre"
-        ],
-        "title": "SeriesExtraction",
-        "description": "One series item extracted from the user's text."
-      },
       "ExtractRequest": {
         "properties": {
           "text": {
@@ -159,6 +96,71 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "SeriesExtraction": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "description": "Series title"
+          },
+          "genre": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Genre",
+            "description": "Series genre"
+          },
+          "season": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Season",
+            "description": "Season number",
+            "default": 1
+          },
+          "episode": {
+            "type": "integer",
+            "maximum": 5000.0,
+            "minimum": 0.0,
+            "title": "Episode",
+            "description": "Episode number",
+            "default": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Plan to Watch",
+              "Watching",
+              "Completed"
+            ],
+            "title": "Status",
+            "description": "Watch status",
+            "default": "Watching"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes",
+            "description": "Additional notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "genre"
+        ],
+        "title": "SeriesExtraction",
+        "description": "One series item extracted from the user's text."
       },
       "ValidationError": {
         "properties": {
